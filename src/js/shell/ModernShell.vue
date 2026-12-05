@@ -1604,7 +1604,10 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: 296px minmax(0, 1fr);
   height: 100vh;
+  height: 100dvh;
   width: 100vw;
+  max-width: 100vw;
+  min-width: 0;
   overflow: hidden;
   position: relative;
   isolation: isolate;
@@ -2123,8 +2126,8 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 1060px) {
-  .era-modern-shell,
-  .era-modern-shell.has-right-panel {
+  .era-modern-shell.el-container,
+  .era-modern-shell.el-container.has-right-panel {
     grid-template-columns: minmax(0, 1fr);
   }
 

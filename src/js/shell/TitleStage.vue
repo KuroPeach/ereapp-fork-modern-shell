@@ -101,7 +101,7 @@ function trigger(acc, disabled = false) {
 .title-stage {
   position: relative;
   flex: 1;
-  min-height: 520px;
+  min-height: min(520px, 70vh);
   display: flex;
   align-items: stretch;
   overflow: hidden;
