@@ -534,16 +534,26 @@ function trigger(acc) {
 }
 
 .dock-submenu-bar {
-  display: flex;
-  align-items: center;
+  /* 原为 flex + wrap：按钮按内容取宽，一行能挤下五六个，但右侧留空、
+     各按钮宽度不齐，看起来「没填充」。改成与上方指令区一致的等分网格，
+     每枚都占满整格，视觉上整齐且不留缝。 */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  align-items: stretch;
   gap: 5px;
-  flex-wrap: wrap;
   padding-top: 6px;
   border-top: 1px solid rgba(207, 168, 107, 0.2);
 }
 
 .sub-btn {
-  padding: 3px 8px;
+  /* 网格等分后每格宽度一致，内容居中更整齐；原先按内容宽度排，左对齐即可 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
   border-radius: 3px;
   font-size: calc(11.5px * var(--era-ui-scale, 1));
   font-family: inherit;
@@ -560,7 +570,9 @@ function trigger(acc) {
   }
 
   &.is-exit {
-    margin-left: auto;
+    /* 网格布局下不能用 margin-left:auto 推到最右（会把它单独挤出一格），
+       改为让它自动落到最后一行的末列；同时保持醒目配色 */
+    margin-left: 0;
     border-color: rgba(226, 92, 108, 0.52);
     background: rgba(68, 24, 32, 0.82);
     color: #ffd0d7;
