@@ -511,7 +511,8 @@ connector.register('_copyright', () => (copyrightVisible.value = true));
 connector.register('_version', (version) => {
   if (version === true) {
     fetch(
-      `https://umaera.gitgud.site/engine/ere-app/RELEASE?${new Date().getTime()}`,
+      // 指向本仓库：用 GitHub raw 的 VERSION 文件做版本检查
+      `https://raw.githubusercontent.com/KuroPeach/ereapp-fork-modern-shell/main/VERSION?${new Date().getTime()}`,
     )
       .then((response) =>
         response.text().then((chunk) => {
@@ -525,7 +526,7 @@ connector.register('_version', (version) => {
                 h(
                   'a',
                   {
-                    href: 'https://gitgud.io/umaera/engine/ere-app/-/releases/permalink/latest',
+                    href: 'https://github.com/KuroPeach/ereapp-fork-modern-shell/releases/latest',
                     target: '_blank',
                   },
                   '发布页',

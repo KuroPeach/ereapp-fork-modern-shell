@@ -108,7 +108,7 @@ const emit = defineEmits(['copyright-close']);
       <el-descriptions-item>
         <template #label>发布页 <small>Release Page</small></template>
         <el-link
-          href="https://gitgud.io/umaera/engine/ere-app/-/releases/permalink/latest"
+          href="https://github.com/KuroPeach/ereapp-fork-modern-shell/releases/latest"
           target="_blank"
           type="warning"
         >
