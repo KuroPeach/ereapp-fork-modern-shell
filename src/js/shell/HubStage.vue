@@ -1054,6 +1054,17 @@ function onActionClick(item) {
   }
 }
 
+/* 展开态竖屏（本机 711px 宽）：
+   部下与俘虏 / 商贸这两个分组的按钮只有图标 + 编号 + 名称，没有描述等
+   附加信息，比情报/主要行动那两栏能塞得更紧，故单独提到 3 列。
+   下限 560px 是留给折叠态窄屏（约 356~385px）的——那里三列每格只有
+   ~110px，图标+编号+名称会挤到换行，仍保持两列。 */
+@media (min-width: 560px) and (max-width: 820px) {
+  .cmd-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .defense-chip {
   display: inline-flex;
   align-items: center;
