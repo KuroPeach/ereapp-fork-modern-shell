@@ -986,6 +986,20 @@ function onActionClick(item) {
   }
 }
 
+/* 折叠屏/平板区间（约 760~1000px CSS 宽）：
+   原设计在 <=1320px 就把主要行动压到 2 列、卷宗压到 3 列，
+   8 英寸屏内容区其实还有余量，这里放开到 3 列 / 4 列，
+   按钮不会因为变窄而换行成两三行文字。 */
+@media (min-width: 721px) and (max-width: 1320px) {
+  .turn-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .inspect-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 @media (max-height: 800px) {
   .hub-stage {
     gap: 10px;

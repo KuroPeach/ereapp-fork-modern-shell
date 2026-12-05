@@ -847,6 +847,7 @@ connector.register('warn', (data) => {
     @open-config="configVisible = true"
     @open-copyright="copyrightVisible = true"
     @fast-forward="inputParam.any && continueReturning()"
+    @go-home="_location.reload()"
   />
   <el-container v-else data-shell="classic">
     <div :style="overStyle" />

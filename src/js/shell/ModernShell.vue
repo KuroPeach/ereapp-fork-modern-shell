@@ -84,6 +84,7 @@ const emit = defineEmits([
   'open-config',
   'open-copyright',
   'fast-forward',
+  'go-home',
 ]);
 
 const modernScrollbar = useTemplateRef('modernScrollbar');
@@ -1105,6 +1106,15 @@ onBeforeUnmount(() => {
             </button>
             <button type="button" class="head-btn" @click="toggleBacklog(true)">
               回看 ({{ shellState.backlog?.length || 0 }})
+            </button>
+            <button
+              type="button"
+              class="head-btn head-home-btn"
+              data-go-home
+              title="返回主页（重载引擎，回到游戏选择）"
+              @click="emit('go-home')"
+            >
+              ⌂ 主页
             </button>
             <button type="button" class="head-btn" @click="emit('open-config')">
               设置
