@@ -32,7 +32,10 @@ public class WindowPlugin extends Plugin {
                 activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
                 break;
             case "1":
-                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                // UNSPECIFIED 是「交给系统决定」，系统关掉自动旋转就会一直竖屏。
+                // 这里改用 FULL_SENSOR：忽略系统旋转开关、跟随重力感应四个方向，
+                // 用户想锁屏仍可在游戏外自行设置。
+                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
 
         }
 

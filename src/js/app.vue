@@ -14,7 +14,15 @@ import {
 import AnnotationPlugin from 'chartjs-plugin-annotation';
 import { ElNotification } from 'element-plus';
 import semver from 'semver';
-import { computed, h, nextTick, ref, useTemplateRef, watch } from 'vue';
+import {
+  computed,
+  h,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  useTemplateRef,
+  watch,
+} from 'vue';
 import { Line } from 'vue-chartjs';
 
 import { loggerLevelEnum } from '@/era/const';
@@ -208,7 +216,36 @@ watch(
 const getMainStyle = computed(() => ({
   '--el-font-size-base': `${safelyGetObjectEntry(gameConfig.value, 'config.window.fontSize') || 16}px`,
 }));
-const mainHeight = computed(() => window.innerHeight - contentMargin);
+// window.innerHeight 不是响应式的：旋转屏幕后 computed 不会重算，
+// 主区域高度会停留在旋转前的值。用一个 ref 跟着视口变化。
+const viewportHeight = ref(
+  typeof window === 'undefined' ? 0 : window.innerHeight,
+);
+const viewportWidth = ref(
+  typeof window === 'undefined' ? 0 : window.innerWidth,
+);
+
+function syncViewportSize() {
+  if (typeof window === 'undefined') return;
+  viewportHeight.value = window.innerHeight;
+  viewportWidth.value = window.innerWidth;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('resize', syncViewportSize);
+  window.addEventListener('orientationchange', syncViewportSize);
+  // 折叠屏展开/收起不一定会触发 resize，补一个 visualViewport 监听
+  window.visualViewport?.addEventListener?.('resize', syncViewportSize);
+}
+
+onBeforeUnmount(() => {
+  if (typeof window === 'undefined') return;
+  window.removeEventListener('resize', syncViewportSize);
+  window.removeEventListener('orientationchange', syncViewportSize);
+  window.visualViewport?.removeEventListener?.('resize', syncViewportSize);
+});
+
+const mainHeight = computed(() => viewportHeight.value - contentMargin);
 
 // -----------------------
 // Basic UI helpers
