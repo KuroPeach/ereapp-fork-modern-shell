@@ -1560,6 +1560,18 @@ onBeforeUnmount(() => {
   </el-container>
 </template>
 
+<style lang="scss">
+/* 全局：消除 WebView 默认 body 边距，避免 100vw 类布局横向溢出 */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+</style>
+
 <style scoped lang="scss">
 .ff-badge {
   align-self: center;
@@ -1605,9 +1617,12 @@ onBeforeUnmount(() => {
   grid-template-columns: 296px minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
-  width: 100vw;
-  max-width: 100vw;
+  /* 用 100% 而非 100vw：body 默认有 8px 边距，100vw 会比可用宽度多出 16px，
+     右侧溢出后整块内容在视觉上偏左 */
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
+  margin: 0;
   overflow: hidden;
   position: relative;
   isolation: isolate;

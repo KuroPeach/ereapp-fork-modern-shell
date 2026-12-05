@@ -933,30 +933,6 @@ connector.register('warn', (data) => {
           </el-row>
         </div>
       </el-scrollbar>
-      <copyright-dialog
-        :app-version="appVersion"
-        :game-base="gameBase"
-        :visible="copyrightVisible"
-        @copyright-close="
-          connector.copyright();
-          copyrightVisible = false;
-        "
-      />
-      <config-dialog
-        :game-config="gameConfig"
-        :visible="configVisible"
-        @config-close="
-          connector.saveConfig();
-          configVisible = false;
-        "
-        @save-and-close="
-          connector.saveConfig($event);
-          configVisible = false;
-        "
-        @save-and-reload="
-          connector.saveConfig($event).then(() => _location.reload())
-        "
-      />
       <div
         style="
           background-color: #404040;
@@ -1001,6 +977,32 @@ connector.register('warn', (data) => {
       </div>
     </el-main>
   </el-container>
+
+  <!-- 弹窗放在两个布局分支之外，否则双栏模式下不会挂载 -->
+  <copyright-dialog
+    :app-version="appVersion"
+    :game-base="gameBase"
+    :visible="copyrightVisible"
+    @copyright-close="
+      connector.copyright();
+      copyrightVisible = false;
+    "
+  />
+  <config-dialog
+    :game-config="gameConfig"
+    :visible="configVisible"
+    @config-close="
+      connector.saveConfig();
+      configVisible = false;
+    "
+    @save-and-close="
+      connector.saveConfig($event);
+      configVisible = false;
+    "
+    @save-and-reload="
+      connector.saveConfig($event).then(() => _location.reload())
+    "
+  />
 </template>
 
 <style lang="scss">
