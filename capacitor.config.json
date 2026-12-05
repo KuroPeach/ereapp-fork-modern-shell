@@ -3,6 +3,6 @@
   "appName": "ere.app",
   "webDir": "dist",
   "android": {
-    "adjustMarginsForEdgeToEdge": "auto"
+    "adjustMarginsForEdgeToEdge": "disable"
   }
 }
