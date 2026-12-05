@@ -284,12 +284,23 @@ function scrollToInput() {
         scrollbar.setScrollTop(target);
       }
     }
-    if (input && inputParam.value.show) {
+    // 手机上不要主动 focus 输入框：Android WebView 里 focus 会直接弹出软键盘，
+    // 滚动到底部时每段都 focus 一次，就会「莫名其妙被选中并调出输入法」。
+    // 只在确实是文本输入场景（非 any 键）且用户已经点过输入框时才聚焦。
+    if (input && inputParam.value.show && !isAndroidWebView()) {
       input.focus();
     }
   } else {
-    input?.focus({ preventScroll: true });
+    if (!isAndroidWebView()) {
+      input?.focus({ preventScroll: true });
+    }
   }
+}
+
+/** 安卓 WebView 下 focus 会弹软键盘，需特殊处理 */
+function isAndroidWebView() {
+  if (typeof navigator === 'undefined') return false;
+  return /Android/i.test(navigator.userAgent || '');
 }
 
 /** @param {{[lineCount]:number,clearKey:string}} [param] */

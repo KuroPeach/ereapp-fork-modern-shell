@@ -924,9 +924,28 @@ onBeforeUnmount(() => {
   stopFastForward();
 });
 
+/**
+ * 安卓上输入框被误聚焦会立刻弹软键盘，干扰点击推进剧情。
+ * 非交互状态（没有等待输入）时主动 blur，把焦点还回去。
+ */
+function onCmdInputFocus(event) {
+  const waiting = Boolean(props.inputParam?.key);
+  if (waiting) return;
+  const el = event?.target;
+  if (el && typeof el.blur === 'function') {
+    el.blur();
+  }
+}
+
 function closeOverlaysAndRefocus() {
   closeDrawers();
+  // 安卓 WebView 里 focus 输入框会直接弹出软键盘。
+  // 关闭抽屉/弹窗只是「收起遮罩」，不该顺带把键盘叫出来，
+  // 否则用户一关抽屉就莫名弹出输入法。
   nextTick(() => {
+    if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '')) {
+      return;
+    }
     modernInput.value?.focus();
   });
 }
@@ -1510,11 +1529,11 @@ onBeforeUnmount(() => {
               :model-value="inputParam.val"
               :disabled="!inputParam.key && !heldAnyWait"
               :placeholder="commandPlaceholder"
-              autofocus
               class="modern-cli-input"
               @update:model-value="emit('update:input-val', $event)"
               @input="inputParam.any && emit('input-any')"
               @keyup.enter="emit('input-submit')"
+              @focus="onCmdInputFocus"
             />
             <button
               type="button"

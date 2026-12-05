@@ -109,6 +109,11 @@ function trigger(acc, disabled = false) {
 
 <style scoped lang="scss">
 .sanctum-stage {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 14px;
