@@ -460,15 +460,15 @@ function trigger(acc) {
 
 .dock-cmd-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
 }
 
 .train-cmd-btn {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 8px;
+  gap: 3px;
+  padding: 6px 6px;
   border-radius: 4px;
   text-align: left;
   font-family: inherit;
@@ -588,9 +588,12 @@ function trigger(acc) {
 
 /* 折叠竖屏（CSS 344.6）：可用宽约 313px，4 列每格仅 74px、
    3 列约 100px 都会把名称挤成竖排，这里降到 2 列 */
+/* 展开竖屏（711.4）每格 131px，已接近极限；再往下就难看了 */
 @media (max-width: 559px) {
   .dock-cmd-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* 折叠竖屏以外不会再更窄，此处无需再加档 */
 </style>
