@@ -153,6 +153,8 @@ function trigger(acc, disabled = false) {
 
 .ts-brand-col {
   width: min(500px, 100%);
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -219,6 +221,9 @@ function trigger(acc, disabled = false) {
   align-items: center;
   gap: 10px;
   width: min(360px, 100%);
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 12px 18px;
   border: 1px solid rgba(212, 168, 83, 0.36);
   border-radius: 9px;
@@ -232,6 +237,9 @@ function trigger(acc, disabled = false) {
   font-weight: 700;
   text-align: left;
   cursor: pointer;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  line-height: 1.35;
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 
   &:hover:not(:disabled) {
@@ -280,5 +288,27 @@ function trigger(acc, disabled = false) {
   margin-top: 8px;
   font-size: 12px;
   color: rgba(210, 198, 182, 0.68);
+}
+
+/* 手机竖屏：收窄边距、按钮占满可用宽度，避免与版本角标视觉重叠 */
+@media (max-width: 520px) {
+  .ts-foreground {
+    padding: 18px 14px;
+  }
+
+  .ts-brand-col {
+    gap: 12px;
+  }
+
+  .ts-menu-btn {
+    width: 100%;
+    padding: 11px 14px;
+    gap: 8px;
+  }
+
+  .ts-meta-pill {
+    font-size: 11px;
+    padding: 2px 8px;
+  }
 }
 </style>

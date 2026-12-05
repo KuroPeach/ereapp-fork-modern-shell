@@ -223,13 +223,29 @@ const isScroll = computed(() => {
 });
 
 function scrollToInput() {
-  const scrollbar = mainScrollbar.value;
-  let input = mainInput.value;
-  input = input?.input ?? input?.ref ?? input;
+  // 双栏模式下正文滚动在 ModernShell 内部的 scrollbar 里，宿主的
+  // mainScrollbar 位于 v-else 分支，取不到；两处都要兜。
+  const shellApi = modernShellRef.value;
+  const scrollbar =
+    shellMode.value === 'modern' && shellApi
+      ? shellApi.getScrollbar()
+      : mainScrollbar.value;
+  const hostInput = mainInput.value;
+  let input =
+    shellMode.value === 'modern' && shellApi
+      ? shellApi.getInput()
+      : hostInput;
+  input = input?.input ?? input?.ref ?? input ?? hostInput?.input ?? hostInput?.ref ?? hostInput;
 
   if (isScroll.value) {
     if (scrollbar) {
-      scrollbar.setScrollTop(scrollbar.wrapRef.scrollHeight - mainHeight.value);
+      // 直接滚到底：Element Plus 的 setScrollTop 会自行裁剪到合法范围，
+      // 比手算 scrollHeight - 视口高度更稳（折叠屏/横竖屏切换时视口高度会变）
+      const wrap = scrollbar.wrapRef;
+      const target = wrap ? wrap.scrollHeight : scrollbar.$el?.scrollHeight;
+      if (typeof target === 'number' && target > 0) {
+        scrollbar.setScrollTop(target);
+      }
     }
     if (input && inputParam.value.show) {
       input.focus();

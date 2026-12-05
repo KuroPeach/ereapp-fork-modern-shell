@@ -154,7 +154,10 @@ const panelList = computed(() =>
 );
 
 const hasRightPanel = computed(
-  () => props.shellState?.scene?.mode === 'train' || panelList.value.length > 0,
+  () =>
+    props.shellState?.scene?.mode === 'train' ||
+    Boolean(props.shellState?.panels?.['train-status']?.data) ||
+    panelList.value.length > 0,
 );
 
 function hasMeaningfulLinesFrom(lines, startIndex = 0) {
@@ -1047,7 +1050,6 @@ onBeforeUnmount(() => {
 
           <div class="head-nav">
             <button
-              v-if="hasRightPanel"
               type="button"
               class="head-btn right-toggle-btn"
               @click="toggleRightDrawer()"
@@ -1518,7 +1520,6 @@ onBeforeUnmount(() => {
     </el-main>
 
     <aside
-      v-if="hasRightPanel"
       class="modern-right-panel"
       :class="{ 'is-open': shellState.rightDrawerOpen }"
       aria-label="参数与辅助面板"
@@ -1614,7 +1615,8 @@ body {
 
 .era-modern-shell.el-container {
   display: grid;
-  grid-template-columns: 296px minmax(0, 1fr);
+  /* 右栏常驻：宽屏恒为三列，不再依赖面板数据是否存在 */
+  grid-template-columns: 296px minmax(0, 1fr) 360px;
   height: 100vh;
   height: 100dvh;
   /* 用 100% 而非 100vw：body 默认有 8px 边距，100vw 会比可用宽度多出 16px，
@@ -1627,10 +1629,6 @@ body {
   position: relative;
   isolation: isolate;
   color: #ebe4de;
-
-  &.has-right-panel {
-    grid-template-columns: 280px minmax(0, 1fr) 360px;
-  }
 }
 
 .era-modern-backdrop-base {
@@ -2113,8 +2111,7 @@ body {
 }
 
 @media (max-width: 1420px) {
-  .era-modern-shell.el-container,
-  .era-modern-shell.has-right-panel {
+  .era-modern-shell.el-container {
     grid-template-columns: 268px minmax(0, 1fr);
   }
 
@@ -2141,8 +2138,7 @@ body {
 }
 
 @media (max-width: 1060px) {
-  .era-modern-shell.el-container,
-  .era-modern-shell.el-container.has-right-panel {
+  .era-modern-shell.el-container {
     grid-template-columns: minmax(0, 1fr);
   }
 
