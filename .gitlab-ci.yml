@@ -1,0 +1,117 @@
+# ere.app release pipeline (self-hosted GitLab Runner, tag pipelines only).
+#
+# One tag push does everything:
+#   build   (shell) : web build -> cap sync -> signed release APK -> MEGA upload/export
+#   pages   (shell) : publish the version marker for ere.app
+#   release (docker): create the GitLab Release, APK link points at the exported MEGA folder
+#
+# Required CI/CD variables and runner prerequisites:
+#   MEGA_EMAIL / MEGA_PWD
+#   ANDROID_KEYSTORE_BASE64
+#   ANDROID_KEYSTORE_PASSWORD (also used as the key password)
+#   The key alias is fixed to "era" in the variables below.
+# Runner needs JDK 21, Android SDK 35, Node >= 22.22.1 + pnpm, git-lfs and MEGAcmd.
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_TAG
+
+stages:
+  - build
+  - deploy
+
+variables:
+  GIT_LFS_SKIP_SMUDGE: 1
+  CALL_SIGN: seven
+  # Published file names / MEGA layout (mirrors the desktop engine pipeline).
+  APK_NAME: 'ere.app-${CI_COMMIT_TAG}.apk'
+  MEGA_DIR: '/ere-app/${CI_COMMIT_TAG}'
+  ANDROID_KEY_ALIAS: era
+
+default:
+  interruptible: true
+
+build:
+  stage: build
+  tags:
+    - shell
+  variables:
+    NODE_OPTIONS: '--max-old-space-size=8192'
+  script:
+    - git lfs pull
+    - pnpm install --frozen-lockfile --reporter=append-only
+    - |
+      set -euo pipefail
+      : "${ANDROID_KEYSTORE_BASE64:?ANDROID_KEYSTORE_BASE64 is not set}"
+
+      # versionName from the tag, versionCode = 1000*major + 100*minor + patch
+      VERSION="${CI_COMMIT_TAG#v}"
+      if [[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+        VERSION_CODE=$((10#${BASH_REMATCH[1]} * 1000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
+      else
+        VERSION_CODE=$(git rev-list --count HEAD)
+      fi
+      echo "Building versionName=$VERSION versionCode=$VERSION_CODE"
+
+      # Materialize the release keystore, always remove it afterwards.
+      trap 'rm -f android/release-ci.jks' EXIT
+      printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n\t ' | base64 -d > android/release-ci.jks
+      export ANDROID_KEYSTORE_PATH="$PWD/android/release-ci.jks"
+
+      pnpm run build
+      (cd android && bash ./gradlew --no-daemon --stacktrace clean assembleRelease \
+        -PversionName="$VERSION" -PversionCode="$VERSION_CODE")
+
+      mkdir -p artifacts
+      cp android/app/build/outputs/apk/release/app-release.apk "artifacts/$APK_NAME"
+      (cd artifacts && sha256sum "$APK_NAME" > "$APK_NAME.sha256")
+      if command -v apksigner >/dev/null 2>&1; then
+        apksigner verify --print-certs "artifacts/$APK_NAME"
+      fi
+    - 'mega-login "$MEGA_EMAIL" "$MEGA_PWD" || true'
+    - 'mega-put -c "artifacts/$APK_NAME" "$MEGA_DIR/$APK_NAME"'
+    - 'mega-put -c "artifacts/$APK_NAME.sha256" "$MEGA_DIR/$APK_NAME.sha256"'
+    - |
+      MEGA_URL=$(mega-export -a "$MEGA_DIR" 2>&1 | grep -oE 'https://mega\.nz/[^[:space:]]+' | head -n1)
+      if [ -z "$MEGA_URL" ]; then
+        echo "Failed to export MEGA folder $MEGA_DIR" >&2
+        exit 1
+      fi
+      echo "MEGA_URL=$MEGA_URL" > mega.env
+      cat mega.env
+  artifacts:
+    reports:
+      dotenv: mega.env
+
+pages:
+  stage: deploy
+  tags:
+    - shell
+  needs: []
+  script:
+    - node ci/pages.js
+  artifacts:
+    paths:
+      - public
+
+release:
+  stage: deploy
+  image: registry.gitlab.com/gitlab-org/release-cli:v0.24.0
+  tags:
+    - docker
+  needs:
+    - job: build
+      artifacts: true
+  script:
+    - sed -i '1,3d' ./RELEASE.md
+    - echo "Releasing $APK_NAME..."
+  release:
+    name: 'ere.app v$CI_COMMIT_TAG ($CALL_SIGN)'
+    description: ./RELEASE.md
+    tag_name: $CI_COMMIT_TAG
+    ref: '$CI_COMMIT_SHA'
+    assets:
+      links:
+        - name: '[Android 安装包] ere.app $CI_COMMIT_TAG ($CALL_SIGN)'
+          url: '$MEGA_URL'
+          link_type: package
