@@ -972,8 +972,21 @@ function onActionClick(item) {
   flex: none;
 }
 
-@media (max-width: 1320px) {
-  .turn-grid {
+/* ===========================================================================
+   实测设备：8 英寸折叠屏，Density 3.25（520dpi）
+
+   外屏（折叠，显示屏0）1120 x 2528  ->  CSS 344.6 x 777.8
+   内屏（展开，显示屏1）2312 x 2504  ->  CSS 711.4 x 770.5
+
+   内屏接近正方形：展开后横竖宽度只差 59px（770.5 vs 711.4），
+   单靠宽度断点区分不了横竖，必须用 orientation。
+   =========================================================================== */
+
+/* ① 折叠态竖屏（344.6）：一律两列；三列每格仅 ~110px 会挤到换行 */
+@media (max-width: 559px) {
+  .turn-grid,
+  .cmd-grid,
+  .inspect-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -981,20 +994,37 @@ function onActionClick(item) {
     grid-template-columns: 1fr;
   }
 
-  .inspect-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .advisor-strip {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
-/* 实测设备：8 英寸折叠屏，2312x2504 @ density 3.25
-     · 横屏（展开）CSS 宽 770.5 → 落本档
-     · 竖屏（折叠）CSS 宽 711.4 → 落 820 档
-   两档只差 59px，故竖屏断点用 820 而非 720，避免贴边抖动。 */
-@media (min-width: 821px) and (max-width: 1320px) {
-  /* 折叠屏展开 / 横屏：按实测观感调密度
-     · 主要行动 2 列（3 列偏密）
-     · 情报卷宗 3 列（4 列偏密）
-     · 部下与俘虏 / 商贸 3 列（原 2 列偏疏，与情报对齐） */
+/* ② 竖屏中宽（展开竖屏 711.4 / 折叠横屏宽 777.8 但方向为横，不命中）：
+     两列为主；部下与商贸只有图标+编号+名称，信息密度可以更高，提到三列 */
+@media (min-width: 560px) and (max-width: 900px) and (orientation: portrait) {
+  .turn-grid,
+  .inspect-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cmd-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sub-groups {
+    grid-template-columns: 1fr;
+  }
+
+  .advisor-strip {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* ③ 横屏（展开 770.5 / 折叠横屏 777.8）：屏幕偏扁，列数适度放松
+     主要行动 2 列、情报 3 列、部下/商贸 3 列 */
+@media (orientation: landscape) and (max-width: 1320px) {
   .turn-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1006,7 +1036,13 @@ function onActionClick(item) {
   .cmd-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
+  .sub-groups {
+    grid-template-columns: 1fr;
+  }
 }
+
+/* ④ >1320 宽屏沿用基础定义（4 / 5 / 2），不另设 */
 
 @media (max-height: 800px) {
   .hub-stage {
@@ -1036,32 +1072,6 @@ function onActionClick(item) {
 
   .inspect-grid .cmd-btn {
     min-height: 0;
-  }
-}
-
-@media (max-width: 820px) {
-  /* 折叠屏竖屏：原来全部压成单列，按钮拉得过长、一屏放不下几个。
-     统一改两列，信息密度更接近常见手游菜单。 */
-  .turn-grid,
-  .cmd-grid,
-  .inspect-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .advisor-strip {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
-/* 展开态竖屏（本机 711px 宽）：
-   部下与俘虏 / 商贸这两个分组的按钮只有图标 + 编号 + 名称，没有描述等
-   附加信息，比情报/主要行动那两栏能塞得更紧，故单独提到 3 列。
-   下限 560px 是留给折叠态窄屏（约 356~385px）的——那里三列每格只有
-   ~110px，图标+编号+名称会挤到换行，仍保持两列。 */
-@media (min-width: 560px) and (max-width: 820px) {
-  .cmd-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
