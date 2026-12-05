@@ -578,13 +578,17 @@ function trigger(acc) {
   }
 }
 
-@media (max-width: 1200px) {
-  .dock-cmd-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
+/* 实测本机（Density 3.25，8 英寸折叠屏）：
+     展开竖屏 711.4、展开横屏 770.5、折叠横屏 777.8
+   扣掉两侧内边距后可用宽 679~746px。指令按钮只有 [编号] + 六字左右名称，
+   单个约需 132px，故三种状态都能放下 4 列（每格 165~182px），比原来一行
+   两个省掉一半滚动。指令总数 160+，列数越多越省事。 */
 
-@media (max-width: 780px) {
+/* 1200px 以下不再降列：指令按钮窄，4 列放得下（见上方注释） */
+
+/* 折叠竖屏（CSS 344.6）：可用宽约 313px，4 列每格仅 74px、
+   3 列约 100px 都会把名称挤成竖排，这里降到 2 列 */
+@media (max-width: 559px) {
   .dock-cmd-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
