@@ -12,6 +12,7 @@ import { Line } from 'vue-chartjs';
 
 import PrintBlock from '@/js/components/print-block.vue';
 import AblupStage from '@/js/shell/AblupStage.vue';
+import TipLayer from '@/js/shell/TipLayer.vue';
 import AtelierStage from '@/js/shell/AtelierStage.vue';
 import LaboStage from '@/js/shell/LaboStage.vue';
 import BacklogDrawer from '@/js/shell/BacklogDrawer.vue';
@@ -993,8 +994,13 @@ function onWindowKeyDown(event) {
   }
 }
 
+/** 触屏提示层：安卓没有鼠标悬停，统一用长按看 title 说明 */
+const tipLayerRef = ref(null);
+
 onMounted(() => {
   window.addEventListener('keydown', onWindowKeyDown);
+  // 装一次就够：全局代理所有 [title] / [data-tip] 元素的长按
+  tipLayerRef.value?.installGlobalTip?.();
 });
 
 onBeforeUnmount(() => {
@@ -1587,6 +1593,9 @@ onBeforeUnmount(() => {
       @close="closeOverlaysAndRefocus()"
       @jump-action="onModalJump($event)"
     />
+
+    <!-- 触屏提示层：长按带说明的按钮弹出（安卓替代鼠标悬停 title） -->
+    <TipLayer ref="tipLayerRef" />
   </el-container>
 </template>
 

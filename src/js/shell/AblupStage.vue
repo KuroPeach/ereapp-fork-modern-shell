@@ -461,7 +461,19 @@ function trigger(acc) {
   flex: none;
 }
 
+/*
+ * 2026-12-06：原为 2 列。折叠屏展开后 CSS 宽仅 711~770px 恒落此区间，
+ * 而能力条只是「名称 + LV」的短行，2 列白费一半横向空间。改 3 列。
+ */
 @media (max-width: 1120px) {
+  .juel-grid,
+  .abl-grid,
+  .abl-tail-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
   .juel-grid,
   .abl-grid,
   .abl-tail-grid {

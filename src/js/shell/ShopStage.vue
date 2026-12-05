@@ -413,15 +413,30 @@ function trigger(acc, disabled = false) {
   margin-right: 4px;
 }
 
+/*
+ * 商品货架列数（2026-12-06 调整）
+ *
+ * 原断点 1120px → 2 列，但用户的折叠屏展开后 CSS 宽只有 711~770px，
+ * 永远落在「2 列」区间，商品卡又只有名字+价格，2 列白浪费一半高度。
+ *
+ * 改为按 orientation 判：内屏横竖都只有 ~770px 宽，靠宽度分不开；
+ * 展开态两种朝向都给 3 列，折叠态（≤560px）2 列，操作上更省滚动。
+ */
 @media (max-width: 1120px) {
   .shelf-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 720px) {
   .shelf-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .shelf-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
