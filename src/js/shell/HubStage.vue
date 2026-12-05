@@ -991,12 +991,20 @@ function onActionClick(item) {
    8 英寸屏内容区其实还有余量，这里放开到 3 列 / 4 列，
    按钮不会因为变窄而换行成两三行文字。 */
 @media (min-width: 721px) and (max-width: 1320px) {
+  /* 折叠屏展开 / 平板宽度：按实测观感调整密度
+     · 主要行动 2 列（原 3 列偏密）
+     · 情报卷宗 3 列（原 4 列偏密）
+     · 部下与俘虏 / 商贸 3 列（原 2 列偏疏，与情报对齐） */
   .turn-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .inspect-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .cmd-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -1032,10 +1040,12 @@ function onActionClick(item) {
 }
 
 @media (max-width: 720px) {
+  /* 折叠屏竖屏：原来全部压成单列，按钮拉得过长、一屏放不下几个。
+     统一改两列，信息密度更接近常见手游菜单。 */
   .turn-grid,
   .cmd-grid,
   .inspect-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .advisor-strip {
