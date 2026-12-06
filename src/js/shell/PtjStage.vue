@@ -948,18 +948,28 @@ function trigger(acc, disabled = false) {
   font-size: calc(13px * var(--era-ui-scale, 1));
 }
 
+/*
+ * 2026-12-06：原来这里自带 overflow-y:auto + max-height:520px，
+ * 而根容器 .ptj-stage 也是「height:100% + overflow-y:auto」——两层滚动套在一起，
+ * 小屏上外层把内层压扁，行内容（体力条/工种行）被切掉。
+ * 统一交给外层滚动，内层只负责排列。
+ */
 .ptj-worker-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  overflow-y: auto;
-  max-height: 520px;
   padding-right: 2px;
 }
 
 .ptj-worker-row {
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) auto;
+  /*
+   * 2026-12-06：原先第三列 auto，但 `minmax(0,1fr)` 的中间列允许缩到 0，
+   * 且按钮区内两个按钮都有 white-space:nowrap —— 于是可用宽度不足时
+   * 浏览器把「派3天 / 派1班」压成两条窄缝，文字直接裁掉（用户实机截图）。
+   * 改为显式给按钮列下限，并让按钮区自己可以换行兜底。
+   */
+  grid-template-columns: 26px minmax(0, 1fr) minmax(96px, max-content);
   align-items: center;
   gap: 9px;
   padding: 8px 10px;
@@ -1164,10 +1174,15 @@ function trigger(acc, disabled = false) {
 
 .ptj-row-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 5px;
+  /* 窄到放不下两个按钮时换行，而不是把文字压没 */
+  min-width: 0;
 }
 
 .ptj-mini-btn {
+  flex: 0 0 auto; /* 关键：不参与压缩，字数多少就占多宽 */
   padding: 4px 8px;
   border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -1439,12 +1454,23 @@ function trigger(acc, disabled = false) {
   }
 }
 
-@media (max-width: 960px) {
+/*
+ * 2026-12-06：两栏的右栏 `minmax(320px, 1fr)` 是硬下限，在 8 英寸折叠屏上
+ * 左侧花名册只剩 ~300px，行内「派N天 / 派1班」被压成窄缝。
+ * 断点从 960 提到 1180：凡是放不下「花名册 380 + 精调 320 + 间隙」的宽度一律单栏。
+ */
+@media (max-width: 1180px) {
   .ptj-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .ptj-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .ptj-kpi-grid {
     grid-template-columns: 1fr;
   }
 }
