@@ -628,15 +628,28 @@ function trigger(acc, disabled = false) {
 </template>
 
 <style scoped lang="scss">
+/*
+ * 2026-12-06 三修：原先 `height:100%` + 子级 `flex:1 min-height:0`，
+ * 整个工作区被压进一屏高度，但花名册列表是固定高度的，
+ * 结果内部内容溢出、盖住了下面的工种卡片（用户实机截图：面板互相叠放）。
+ * 改为让舞台按内容自然增高，滚动交给外层容器。
+ */
 .ptj-stage {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 10px 14px 14px;
   color: #efe7de;
-  height: 100%;
+  /*
+   * 三修（2026-12-06）：外壳 .modern-stage 是 overflow:hidden、
+   * .stage-inner 是 flex:1 且自身不滚动 —— 舞台必须自己吃掉剩余高度并滚动，
+   * 否则内容只能溢出到被 hidden 裁掉（实机表现：面板互相叠放）。
+   * 这里用 flex:1 + min-height:0 拿到确切高度，再 overflow-y:auto 自己滚。
+   */
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .ptj-top-bar {
@@ -906,8 +919,8 @@ function trigger(acc, disabled = false) {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr);
   gap: 10px;
+  align-items: start; /* 两栏各自按内容高度，不互相拉平 */
   min-height: 0;
-  flex: 1;
 }
 
 .ptj-roster-pane,
@@ -919,7 +932,10 @@ function trigger(acc, disabled = false) {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-height: 0;
+  /* 关键：不要 min-height:0 —— 它会允许面板被压到比内容还矮，
+     内容便溢出到相邻面板上。改为按内容撑开。 */
+  min-height: auto;
+  overflow: visible;
 }
 
 .ptj-pane-head {
@@ -966,7 +982,12 @@ function trigger(acc, disabled = false) {
   gap: 6px;
   padding-right: 2px;
   flex: none;
-  height: clamp(190px, 46vh, 280px);
+  /*
+   * 精确 4 行：行内容约 55px + 行间隙 6px，4 行 ≈ 4*55 + 3*6 = 238px。
+   * 不用 vh：外层已经是自然高度布局，vh 会在不同屏上让行数漂移。
+   * 多出的 2px 留给滚动条，避免最后一行被压半个字。
+   */
+  height: calc(4 * 55px + 3 * 6px + 2px);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
