@@ -949,16 +949,27 @@ function trigger(acc, disabled = false) {
 }
 
 /*
- * 2026-12-06：原来这里自带 overflow-y:auto + max-height:520px，
- * 而根容器 .ptj-stage 也是「height:100% + overflow-y:auto」——两层滚动套在一起，
- * 小屏上外层把内层压扁，行内容（体力条/工种行）被切掉。
- * 统一交给外层滚动，内层只负责排列。
+ * 2026-12-06 二次调整（用户要求「一次显示约 4 个候选人」）
+ *
+ * 早先这里 max-height:520px + overflow-y:auto，与根容器的滚动嵌套，
+ * 外层会把内层压扁、行内容被裁。现在的做法是给列表一个**按行数算出来的
+ * 固定高度**，并且明确 flex:none，不让外层 flex 布局再压它：
+ *
+ *   单行 ≈ 上内边距 8×2 + 第一行 18 + 间隙 5 + 第二行 14 ≈ 55px
+ *   4 行 + 3 个 6px 间隙 ≈ 4×55 + 18 = 238px
+ *
+ * 用 clamp 兜底：矮屏按 3.2 行算，高屏最多给到 4.5 行，避免占满整页。
  */
 .ptj-worker-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding-right: 2px;
+  flex: none;
+  height: clamp(190px, 46vh, 280px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 .ptj-worker-row {
