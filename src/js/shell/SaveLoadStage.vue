@@ -288,6 +288,8 @@ onBeforeUnmount(() => {
 }
 
 .sl-top-bar {
+  // 同上：高 DPI 缩放下顶部条也会被挤，官方 v1.2.4 一并固定
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -367,6 +369,11 @@ onBeforeUnmount(() => {
 }
 
 .autosave-card {
+  // 官方 v1.2.4 修法：它是 .sl-scroll-wrap（column flex）的直接 flex 子项，
+  // 又因 .maou-sheen-btn 带了 overflow:hidden —— flexbox 规范里此时
+  // min-height:auto 退化为 0，会被压缩到只剩 padding、备注被裁。flex:none
+  // 让它按内容高度、不参与收缩。
+  flex: none;
   width: 100%;
   text-align: left;
   font-family: inherit;

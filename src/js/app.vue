@@ -40,6 +40,7 @@ import {
   dispatchUiIntent,
   shellState,
   notifyShellClear,
+  pushBacklogPassage,
   finalizePendingTrainSoftClear,
   getShellSnapshot,
 } from '@/js/shell/shell-store';
@@ -461,6 +462,14 @@ function showLines() {
     lines.value.splice(0, lines.value.length, ...buffer);
   } else {
     lines.value.push(...buffer);
+  }
+  // 回看记录：把这一批新提交的正文行存成一幕（清屏前的整批也算一幕）。
+  // pushBacklogPassage 自己会剔除纯 UI 行、空行与无正文的批，返回 false
+  // 表示这一批没东西可记，不会在回看里堆空条目。
+  try {
+    pushBacklogPassage(buffer);
+  } catch (_) {
+    // 回看是附加功能，记录失败绝不能影响正文渲染
   }
   for (const item of intentsToDispatch) {
     dispatchUiIntent(item.intent, {
