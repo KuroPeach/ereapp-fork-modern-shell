@@ -665,11 +665,14 @@ onBeforeUnmount(() => {
   // 三段式的中间段：吃满头部与操作栏之间的剩余高度，由内部的
   // .cd-body-scroll 负责滚动。这是本页**唯一**的滚动容器，手势不会被抢。
   //
-  // 2026-12-10（玩家最终定调）：正文最小 60px（约 3 行），展开态同样适用。
-  // 之前 120px 虽然正文舒服，但把操作区/指令区挤没了——「保正文」和
-  // 「保按钮」在矮屏上是零和的，玩家选择给按钮让路。
+  // 2026-12-10 最终定调（玩家）：60px 只是**兜底**，正文要按内容自适应。
+  // 之前 flex: 1 会让正文和底部操作栏平分剩余空间——正文内容少也占一大块，
+  // 内容多又只能挤在一半里滚动。
+  // 改成 flex: 0 1 auto：按内容撑高，低于 60px 用 min-height 兜底，
+  // 长过 max-height 后内部滚动，剩余空间让给操作栏。
   min-height: calc(60px * var(--era-ui-scale, 1));
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+  max-height: 55%;
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
   // grid 行也要能收缩，否则子项撑开的行高会顶破这一块
@@ -758,10 +761,15 @@ onBeforeUnmount(() => {
   max-height: 44%;
   overflow-y: auto;
   overscroll-behavior: contain;
-  display: grid;
-  // 148px 在 345px 宽的折叠竖屏上只能排 1 列（10 行，太高），
-  // 降到 116px 就能排 2 列（5 行）。按钮标签本身会省略号截断，够用。
-  grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
+  // 2026-12-10（玩家报障）：原来是
+  //   grid-template-columns: repeat(auto-fit, minmax(116px, 1fr))
+  // 等分网格，注释还写着「标签会省略号截断，够用」—— 实际不够用。
+  // 「提升能力」「角色装备」「魔王霸权」这些名字被截成「角色装备…」
+  // 「魔王霸权…」，玩家分不清点哪个（已经在调教页误触过）。
+  // 改成 flex 按内容取宽：每枚按钮宽度由文字决定，绝不截断。
+  // 窄屏（345px）下会自动换行成多行，一行放几枚由实际宽度决定。
+  display: flex;
+  flex-wrap: wrap;
   align-content: start;
   gap: 6px;
   padding: 8px 10px;
@@ -775,6 +783,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  // 按内容取宽，不被压窄（配合父级 flex-wrap 自动换行）
+  flex: 0 0 auto;
   padding: 6px 9px;
   border-radius: 4px;
   text-align: left;
@@ -800,12 +810,11 @@ onBeforeUnmount(() => {
 .cd-act-inner {
   display: inline-flex;
   align-items: baseline;
-  min-width: 0;
 }
 
 .cd-act-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  // 2026-12-10：去掉 overflow:hidden + text-overflow:ellipsis —— 名称必须完整。
+  // 只保留 nowrap，防止中文折成两行把按钮撑高。
   white-space: nowrap;
 }
 
@@ -918,15 +927,20 @@ onBeforeUnmount(() => {
     padding: 2px 6px;
   }
 
-  // 正文在极矮屏固定为 60px 的可视窗口（玩家指定，与展开态一致）
-  // ⚠️ 必须是**固定高度 + 内部滚动**。2.3.4 用的是 min-height + overflow:visible，
-  // 结果正文随内容长高、把整段数据全部铺开（玩家实测「折叠状态正文全部显示」）。
+  // 2026-12-10 玩家再定调：60px 是**兜底**不是固定值，正文要自适应。
+  //
+  // 但不能退回 2.3.4 的写法（min-height + overflow:visible）——那样正文会
+  // 随内容长高、把全部数据铺开，正是玩家报的「折叠状态正文全部显示」。
+  //
+  // 正确组合：flex 0 1 auto（按内容撑高）+ min-height 兜底 60px
+  //          + **max-height 封顶 40%** + overflow:hidden。
+  // 有 max-height 顶着，内容再多也不会把下面的操作栏挤出去；
+  // 内容少时则自然缩到内容高度（不低于 60px），不会白占地方。
   .cd-reading-band {
-    flex: 0 0 auto;
-    height: calc(60px * var(--era-ui-scale, 1));
+    flex: 0 1 auto;
     min-height: calc(60px * var(--era-ui-scale, 1));
-    max-height: calc(60px * var(--era-ui-scale, 1));
-    // 固定高度下 overflow:hidden 负责裁掉超出部分，内部 .cd-body-scroll 再滚
+    max-height: 40%;
+    // 高度有界，overflow:hidden 裁掉超出部分，内部 .cd-body-scroll 再滚
     overflow: hidden;
   }
 
