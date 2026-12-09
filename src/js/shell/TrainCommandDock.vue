@@ -591,6 +591,17 @@ function trigger(acc) {
   color: #e4d8ce;
   cursor: pointer;
   transition: all 0.12s;
+  /* ⚠️ 2026-12-10：这里原来没有 nowrap。「查看调教菜单」「助手的工作指示」
+     这类长标签在窄屏会折成两行，把按钮高度撑到两倍——导致**折叠态按钮
+     反而比展开态更大、更占地**。强制单行 + 省略号，高度恒定。 */
+  white-space: nowrap;
+  overflow: hidden;
+
+  > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
   &:hover:not(:disabled) {
     border-color: #cfa86b;
@@ -715,12 +726,19 @@ function trigger(acc) {
     max-height: none;
   }
 
-  // 次级按钮栏：矮屏下**钉住不被压缩**，这是刚需出口
+  // 次级按钮栏（[900] 查看能力 / [999] 调教结束 等）：
+  // ⚠️ 2026-12-10 玩家定调：折叠态**不常驻**，跟随内容往下滑即可。
+  // 原因：折叠态纵向只有 223px，把它钉在底部会吃掉本就不够的空间；
+  // 而这些按钮不是每回合都点，滑一下就能看到，成本低于牺牲正文。
+  // 因此这里取消 sticky，恢复普通流式布局。
   .dock-submenu-bar {
+    position: static;
     flex: none;
     max-height: none;
     gap: 4px;
     padding-top: 4px;
+    // 取消 sticky 后不需要实底背景
+    background: transparent;
   }
 
   .sub-btn {

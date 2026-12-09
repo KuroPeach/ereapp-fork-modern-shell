@@ -179,6 +179,34 @@ function hasMeaningfulLinesFrom(lines, startIndex = 0) {
   return false;
 }
 
+/**
+ * 正文里是否含**可点选的按钮/选项**（递归进多列布局）。
+ *
+ * 用途（2026-12-10 玩家要求）：折叠态正文默认收起以省空间，但像
+ * 「穿脱衣服」这类操作会在正文里弹出选择项（[1] 紧身护甲 / [4] 内裤）。
+ * 那种情况下必须自动把正文展开，否则玩家看不到选项、也点不了。
+ *
+ * 注意：这个判定算的是**选择项的存在**，不是「有文字」——普通叙述
+ * 不该把正文顶出来，只有真的需要玩家做选择时才展开。
+ */
+function hasActionableButtons(lines) {
+  if (!Array.isArray(lines)) return false;
+  for (const line of lines) {
+    if (!line || line.show === false || line.__uiOnly) continue;
+    if (
+      line.type === lineType.button &&
+      !line.disabled &&
+      line.accelerator !== undefined
+    ) {
+      return true;
+    }
+    if (Array.isArray(line.columns) && hasActionableButtons(line.columns)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const hasPostHubLines = computed(() =>
   hasMeaningfulLinesFrom(props.lines, props.shellState?.hubLineWatermark || 0),
 );
@@ -586,23 +614,86 @@ const passageFontSize = computed(() => {
 // 2026-12-10（玩家要求）：命令行输入框默认收起，腾出纵向空间给正文与按钮。
 // 点头部「输入栏」按钮唤出；唤出后自动聚焦。
 //
-// ⚠️ 安全约束：引擎在等玩家输入（inputParam.key 为真）时**必须**显示，
-// 否则玩家看不到输入提示、也敲不进编号，整局会卡死。所以这里只在
-// 「引擎没在等输入」时才允许收起。
+// 2026-12-10（玩家要求）：命令行输入框默认收起，点头部「输入栏」唤出。
+//
+// ⚠️ 关键：用 `inputParam.show` 而不是 `inputParam.key` 判断「引擎是否
+// 真的在等键盘输入」。
+//   - `key` 只代表「本轮允许输入」，几乎恒为真 → 用它判定会让输入框永远显示
+//     （我第一版就是这个错，玩家实测「输入框还在」）。
+//   - `show` 是宿主在 showInput() 里按 data.config 算出来的，只有真的需要
+//     手动敲字时才为真（engine 的 input-controller 第 144 行附近）。
+// 用 show 判定：引擎要玩家敲编号时自动露出（不会卡死），其余时候可收。
 const cmdDockOpen = ref(false);
 
+// 玩家手动关闭的时刻记一个"轮次"：只抑制**当次**的自动弹出，
+// 引擎下一次真的进入等输入状态时仍会露出（否则会永久压住、导致卡死）。
+// 用 inputParam.key 变化作为"新一轮输入"的标志。
+const cmdDockSuppressKey = ref(null);
+
 const shouldShowCmdDock = computed(() => {
-  if (props.inputParam?.key) return true; // 引擎在等输入，强制显示
-  return cmdDockOpen.value;
+  // 玩家开着 → 一直在（纯开关语义，传统 ERA 就是这样）
+  if (cmdDockOpen.value) return true;
+  // 引擎真的在等手动输入（show=true）时自动露出，避免看不到提示卡死
+  if (props.inputParam?.show) {
+    // 但如果是玩家刚手动关掉的那一轮，不顶出来（避免"关了又冒"）
+    if (cmdDockSuppressKey.value === props.inputParam?.key) return false;
+    return true;
+  }
+  return false;
 });
+
+watch(
+  () => props.inputParam?.key,
+  (key) => {
+    // 进入新一轮输入 → 解除上一次手动关闭的抑制
+    if (key !== cmdDockSuppressKey.value) {
+      cmdDockSuppressKey.value = null;
+    }
+  },
+);
 
 function toggleCmdDock() {
   cmdDockOpen.value = !cmdDockOpen.value;
+  // 手动关闭时，抑制"这一轮"的自动弹出
+  cmdDockSuppressKey.value = cmdDockOpen.value
+    ? null
+    : (props.inputParam?.key ?? null);
   if (!cmdDockOpen.value) return;
   nextTick(() => {
     const el = document.querySelector('.modern-cli-input input');
     el?.focus?.();
   });
+}
+
+// 2026-12-10（玩家定调）：折叠态下正文**默认收起**，指令区常驻。
+// 原始设计就是这么分的——折叠态纵向只有 345px，正文和指令必然争空间，
+// 而调教的主动作是点指令，正文是「发生了什么的说明」，需要时才看。
+// 展开态/宽屏不受影响，正文照常显示。
+const passageCollapsed = ref(false);
+
+// 折叠态判定用高度：内屏接近方形，宽度区分不了横竖（见项目既有约定）
+const isShortViewport = ref(false);
+
+function updateViewportFlags() {
+  isShortViewport.value =
+    typeof window !== 'undefined' && window.innerHeight <= 460;
+}
+
+// 折叠（矮屏）时正文可以收起；宽屏永远展开。
+//
+// 但**正文里出现可点选按钮时必须自动展开**（如「穿脱衣服」弹出的
+// [1] 紧身护甲 / [4] 内裤 / [100] 算了）。否则玩家看不到选项、
+// 也点不了，会误以为游戏卡住。这是 2026-12-10 玩家提出的需求。
+const shouldShowPassage = computed(() => {
+  if (!isShortViewport.value) return true; // 宽屏恒显示
+  // 有选择项 → 自动展开。用 visibleLines（当前屏）而不是 props.lines，
+  // 否则历史里已经点过的旧按钮会一直把正文顶出来。
+  if (hasActionableButtons(visibleLines.value)) return true;
+  return !passageCollapsed.value;
+});
+
+function togglePassage() {
+  passageCollapsed.value = !passageCollapsed.value;
 }
 
 const uiScale = computed(() =>
@@ -1023,10 +1114,14 @@ onMounted(() => {
   window.addEventListener('keydown', onWindowKeyDown);
   // 装一次就够：全局代理所有 [title] / [data-tip] 元素的长按
   tipLayerRef.value?.installGlobalTip?.();
+  // 折叠/展开切换会改变 innerHeight，据此决定正文是否允许收起
+  updateViewportFlags();
+  window.addEventListener('resize', updateViewportFlags);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onWindowKeyDown);
+  window.removeEventListener('resize', updateViewportFlags);
   stopClearTransitionHold();
   if (sceneRibbonTimer) {
     clearTimeout(sceneRibbonTimer);
@@ -1084,103 +1179,129 @@ onBeforeUnmount(() => {
           aria-hidden="true"
         />
         <header class="scene-head">
-          <div class="scene-title">
-            <button
-              type="button"
-              class="head-btn left-toggle-btn"
-              @click="toggleLeftDrawer()"
-            >
-              ≡ 状态栏
-            </button>
-            <h1>{{ sceneTitle }}</h1>
-            <span v-if="sceneSub" class="scene-sub">{{ sceneSub }}</span>
+          <!-- 第一行：状态栏（最左）· 标题 · 输入栏 + 参数与槽位（最右）
+               2026-12-10 玩家指定布局，窄屏两行、宽屏一行。 -->
+          <div class="scene-head-row is-primary">
+            <div class="scene-title">
+              <button
+                type="button"
+                class="head-btn left-toggle-btn"
+                @click="toggleLeftDrawer()"
+              >
+                ≡ 状态栏
+              </button>
+              <h1>{{ sceneTitle }}</h1>
+            </div>
+
+            <div class="head-nav is-primary-nav">
+              <button
+                type="button"
+                class="head-btn passage-toggle-btn"
+                data-passage-toggle
+                :title="
+                  shouldShowPassage
+                    ? '收起正文（腾出空间给调教指令）'
+                    : '展开正文'
+                "
+                :aria-pressed="shouldShowPassage"
+                @click="togglePassage()"
+              >
+                正文
+              </button>
+              <button
+                type="button"
+                class="head-btn cmd-toggle-btn"
+                :class="{ 'is-on': shouldShowCmdDock }"
+                data-cmd-toggle
+                :title="
+                  shouldShowCmdDock
+                    ? '输入栏：开（点此关闭，腾出纵向空间）'
+                    : '输入栏：关（点此打开，可输入指令编号后回车执行）'
+                "
+                :aria-pressed="shouldShowCmdDock"
+                @click="toggleCmdDock()"
+              >
+                输入栏：{{ shouldShowCmdDock ? '开' : '关' }}
+              </button>
+              <button
+                type="button"
+                class="head-btn right-toggle-btn"
+                @click="toggleRightDrawer()"
+              >
+                参数与槽位
+              </button>
+            </div>
           </div>
 
-          <div class="head-nav">
-            <button
-              type="button"
-              class="head-btn cmd-toggle-btn"
-              data-cmd-toggle
-              :title="
-                shouldShowCmdDock
-                  ? '收起命令行输入框（腾出纵向空间）'
-                  : '展开命令行输入框（输入指令编号后回车执行）'
-              "
-              :aria-pressed="shouldShowCmdDock"
-              @click="toggleCmdDock()"
-            >
-              输入栏
-            </button>
-            <button
-              type="button"
-              class="head-btn right-toggle-btn"
-              @click="toggleRightDrawer()"
-            >
-              参数与槽位
-            </button>
-            <span
-              class="font-size-group"
-              :title="`正文字号：${passageFontSize}px`"
-            >
+          <!-- 第二行：时间日期（左）· 其它快捷按钮（右） -->
+          <div class="scene-head-row is-secondary">
+            <span v-if="sceneSub" class="scene-sub">{{ sceneSub }}</span>
+            <div class="head-nav is-secondary-nav">
+              <span
+                class="font-size-group"
+                :title="`正文字号：${passageFontSize}px`"
+              >
+                <button
+                  type="button"
+                  class="head-btn font-btn"
+                  data-font-dec
+                  :title="`缩小正文字号（当前 ${passageFontSize}px）`"
+                  :disabled="passageFontSize <= 14"
+                  @click="adjustPassageFont(-1)"
+                >
+                  字号-
+                </button>
+                <button
+                  type="button"
+                  class="head-btn font-btn"
+                  data-font-inc
+                  :title="`放大正文字号（当前 ${passageFontSize}px）`"
+                  :disabled="passageFontSize >= 24"
+                  @click="adjustPassageFont(1)"
+                >
+                  字号+
+                </button>
+              </span>
               <button
                 type="button"
-                class="head-btn font-btn"
-                data-font-dec
-                :title="`缩小正文字号（当前 ${passageFontSize}px）`"
-                :disabled="passageFontSize <= 14"
-                @click="adjustPassageFont(-1)"
+                class="head-btn motion-btn"
+                data-motion-toggle
+                :title="`切换界面动效档位（当前：${motionLevelLabel}，点击在完整/精简/关闭间循环）`"
+                @click="onCycleMotionLevel()"
               >
-                字号-
+                动效：{{ motionLevelLabel }}
               </button>
               <button
                 type="button"
-                class="head-btn font-btn"
-                data-font-inc
-                :title="`放大正文字号（当前 ${passageFontSize}px）`"
-                :disabled="passageFontSize >= 24"
-                @click="adjustPassageFont(1)"
+                class="head-btn fast-forward-btn"
+                data-fast-forward
+                :title="'按住连续快进（手机替代右键长按）'"
+                :disabled="!inputParam?.key"
+                @pointerdown.prevent="startFastForward"
+                @pointerup.prevent="stopFastForward"
+                @pointercancel="stopFastForward"
+                @pointerleave="stopFastForward"
               >
-                字号+
+                快进
               </button>
-            </span>
-            <button
-              type="button"
-              class="head-btn motion-btn"
-              data-motion-toggle
-              :title="`切换界面动效档位（当前：${motionLevelLabel}，点击在完整/精简/关闭间循环）`"
-              @click="onCycleMotionLevel()"
-            >
-              动效：{{ motionLevelLabel }}
-            </button>
-            <button
-              type="button"
-              class="head-btn fast-forward-btn"
-              data-fast-forward
-              :title="'按住连续快进（手机替代右键长按）'"
-              :disabled="!inputParam?.key"
-              @pointerdown.prevent="startFastForward"
-              @pointerup.prevent="stopFastForward"
-              @pointercancel="stopFastForward"
-              @pointerleave="stopFastForward"
-            >
-              快进
-            </button>
-            <button type="button" class="head-btn" @click="toggleBacklog(true)">
-              回看 ({{ shellState.backlog?.length || 0 }})
-            </button>
-            <button
-              type="button"
-              class="head-btn head-home-btn"
-              data-go-home
-              title="返回主页（重载引擎，回到游戏选择）"
-              @click="emit('go-home')"
-            >
-              ⌂ 主页
-            </button>
-            <button type="button" class="head-btn" @click="emit('open-config')">
-              设置
-            </button>
+              <button type="button" class="head-btn" @click="toggleBacklog(true)">
+                回看 ({{ shellState.backlog?.length || 0 }})
+              </button>
+              <button
+                type="button"
+                class="head-btn head-home-btn"
+                data-go-home
+                title="返回主页（重载引擎，回到游戏选择）"
+                @click="emit('go-home')"
+              >
+                ⌂ 主页
+              </button>
+              <button type="button" class="head-btn" @click="emit('open-config')">
+                设置
+              </button>
+            </div>
           </div>
+
           <span
             v-if="ffContinuous"
             class="ff-badge"
@@ -1381,7 +1502,7 @@ onBeforeUnmount(() => {
         />
 
         <div
-          v-if="!isCustomStageActive"
+          v-if="!isCustomStageActive && shouldShowPassage"
           class="passage-stage-band"
           :class="{
             'has-edge-paging': passagePaging.active,
@@ -1841,6 +1962,15 @@ body {
     border-color: rgba(255, 255, 255, 0.16);
   }
 
+  /* 开关型按钮的"开"状态（目前用于输入栏）：金色高亮，一眼可见 */
+  &.is-on {
+    background: rgba(207, 168, 107, 0.24);
+    border-color: #e8c583;
+    color: #fff4d9;
+    font-weight: 700;
+    box-shadow: 0 0 10px rgba(241, 211, 153, 0.24);
+  }
+
   &.inspect-btn {
     border-color: rgba(207, 168, 107, 0.36);
 
@@ -2246,86 +2376,119 @@ body {
 }
 
 /* ─────────────────────────────────────────────────────────────
-   场景头单行化（2026-12-10 玩家要求）
+   场景头两行布局（2026-12-10 玩家指定）
 
-   「状态栏」最左、「参数与槽位」最右，两者原本就分别落在 .scene-title
-   与 .head-nav 两端，靠 justify-content: space-between 分开。
-   问题是两边都 flex-wrap: wrap，窄屏时会各自折行，头部变成两三行，
-   白白吃掉纵向空间（折叠态尤其致命）。
+   ┌ 状态栏 ── 标题 ─────────────── 正文·输入栏·参数与槽位 ┐
+   └ 时间日期 ─────────────────── 字号·动效·快进·回看·主页·设置 ┘
 
-   这里在窄屏强制单行：两侧都不换行，放不下的部分改成横向滚动，
-   保证头部永远只有一行。
+   之前是「全部挤一行」：窄屏放不下就换行，结果按钮挤成一团、
+   标题被截成「魔王城…」。改成明确的两行后，每行各司其职，
+   组内不再折行（放不下就横向滚动），标题也不再被压。
    ───────────────────────────────────────────────────────────── */
-@media (max-width: 1060px) {
-  .scene-head {
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 6px;
-    padding-bottom: 5px;
-    margin-bottom: 7px;
-  }
+.scene-head {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
 
-  .scene-title {
-    flex-wrap: nowrap;
-    overflow: hidden;
-    min-width: 0;
-    flex: 1 1 auto;
+.scene-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
 
-    h1 {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-  }
+/* 第二行（时间 + 快捷按钮）比第一行更矮、更淡 */
+.scene-head-row.is-secondary {
+  gap: 10px;
+}
 
-  .scene-sub {
+.scene-head-row.is-primary {
+  padding-bottom: 3px;
+}
+
+/* 组内永不折行；放不下就横向滚动 */
+.scene-title,
+.head-nav {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.scene-title {
+  flex: 1 1 auto;
+  overflow: hidden;
+
+  h1 {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  /* 右侧按钮组：单行横滚，不折行 */
-  .head-nav {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior: contain;
     flex: 0 1 auto;
-    max-width: 62%;
-    gap: 4px;
-    justify-content: flex-end;
-
-    /* 隐藏横向滚动条（移动端不需要视觉提示） */
-    scrollbar-width: none;
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
-  }
-
-  .head-nav .head-btn {
-    flex: none;
-    white-space: nowrap;
   }
 }
 
-/* 极矮屏（折叠态横屏）：头部再紧凑一些，进一步省纵向空间 */
+.scene-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+  font-size: calc(12.5px * var(--era-ui-scale, 1));
+  color: #a99c93;
+}
+
+.head-nav {
+  flex: 0 1 auto;
+  gap: 5px;
+  justify-content: flex-end;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.head-nav .head-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+.head-nav.is-primary-nav {
+  max-width: 62%;
+  gap: 4px;
+}
+
+.head-nav.is-secondary-nav {
+  max-width: 74%;
+  gap: 4px;
+}
+
+/* 极矮屏（折叠态横屏）：两行都再紧凑一档 */
 @media (max-height: 460px) {
   .scene-head {
-    padding-bottom: 4px;
-    margin-bottom: 5px;
+    gap: 2px;
+    padding-bottom: 3px;
+    margin-bottom: 4px;
+  }
+
+  .scene-head-row.is-primary {
+    padding-bottom: 1px;
   }
 
   .scene-title h1 {
-    font-size: calc(17px * var(--era-ui-scale, 1));
-    letter-spacing: 0.5px;
+    font-size: calc(16px * var(--era-ui-scale, 1));
+    letter-spacing: 0.3px;
   }
 
   .head-nav .head-btn {
-    padding: 2px 7px;
-    font-size: calc(11px * var(--era-ui-scale, 1));
+    padding: 2px 6px;
+    font-size: calc(10.5px * var(--era-ui-scale, 1));
   }
 
+  /* 字号组在极矮屏隐藏（占地大、用得少） */
   .font-size-group {
     display: none;
   }
