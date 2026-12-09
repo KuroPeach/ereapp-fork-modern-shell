@@ -374,18 +374,35 @@
    - 父级 stage-inner 改为允许纵向滚动兜底，避免小屏整体溢出被裁掉。
    ───────────────────────────────────────────────────────────── */
 
-.era-modern-shell .stage-inner > * {
-  /* 场景头、subpage 头等按内容定高的兄弟节点不参与压缩 */
+/* 只有「按内容定高的头部装饰」不参与压缩。
+   ⚠️ 2026-12-09 修复：这里原来写的是 `.stage-inner > *` 通配，把**舞台组件
+   本身**（HubStage / TitleStage / CharaDetailStage…）也设成了不可收缩。
+   后果：矮屏下舞台既不收缩也不滚动，内容直接被裁——启动页「新的猎物」按钮
+   消失、角色档案最后一排按钮不全，都是这条造成的。改为逐个点名头部元素。 */
+.era-modern-shell .stage-inner > .maou-scene-ribbon,
+.era-modern-shell .stage-inner > .scene-head,
+.era-modern-shell .stage-inner > .subpage-header-bar {
   flex-shrink: 0;
 }
 
-/* 兜底：各子页面都有最低下限后，整体可能比可视区高。这里允许纵向滚动，
-   而不是让 .modern-stage 的 overflow:hidden 把内容裁掉。只有溢出时才出现滚动条。 */
-.era-modern-shell .stage-inner {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
+/* 舞台根节点：能长就长，但**不额外接管滚动**。
+   ⚠️ 2026-12-09 三次修正（前两次的教训都记在这里）：
 
+   1 版：`min-height: calc(320px)` —— 矮屏上舞台比可视区还高，逼外层滚动，
+          结果舞台头和操作栏脱节，表现为「底部按钮被切」。
+   2 版：再加 `overflow-y: auto` —— 但每个舞台**本来就有自己的滚动区**
+          （HubStage / ShopStage / CharaRosterStage / LaboStage / SaveLoadStage /
+           PtjStage 都有 overflow-y:auto 的内容容器），根节点再滚一层 →
+          两层滚动嵌套，手势归属错乱，上下滑动会"卡住"。
+   3 版（当前）：根节点只负责 `flex: 1 1 auto` + `min-height: 0`，即
+          「有富裕就撑满、矮屏允许收缩」，滚动完全交给各页内部那个容器负责。
+
+   补充（同日第三次修正）：标题页 `min-height: min(520px, 70vh)` 是它自己
+   声明的，必须**排除在这条规则之外**，否则会被这里的 `min-height: 0` 覆盖；
+   它的滚动由 .ts-foreground 承担，也不需要外层接管。
+
+   结论：**收缩本身不是坏事，缩到内容被裁才是坏事**。内容区只要自己带
+   overflow 就能滑到，所以这里不需要任何 min-height 硬下限。 */
 .era-modern-shell .stage-inner > .hub-stage,
 .era-modern-shell .stage-inner > .ablup-stage,
 .era-modern-shell .stage-inner > .achievement-stage,
@@ -405,30 +422,16 @@
 .era-modern-shell .stage-inner > .treasury-stage,
 .era-modern-shell .stage-inner > .wardrobe-stage {
   flex: 1 1 auto;
-  /* 有富裕空间时继续长高，但永远不低于这个可读下限 */
-  min-height: calc(320px * var(--era-ui-scale, 1));
+  min-height: 0;
 }
 
-/* 矮屏：下限跟着降，但保持「至少几行可读」的语义，不让它归零 */
-@media (max-height: 560px) {
-  .era-modern-shell .stage-inner > .hub-stage,
-  .era-modern-shell .stage-inner > .ablup-stage,
-  .era-modern-shell .stage-inner > .achievement-stage,
-  .era-modern-shell .stage-inner > .atelier-stage,
-  .era-modern-shell .stage-inner > .bank-stage,
-  .era-modern-shell .stage-inner > .chara-roster-stage,
-  .era-modern-shell .stage-inner > .chara-detail-stage,
-  .era-modern-shell .stage-inner > .dungeon-stage,
-  .era-modern-shell .stage-inner > .infra-stage,
-  .era-modern-shell .stage-inner > .sanctum-stage,
-  .era-modern-shell .stage-inner > .labo-stage,
-  .era-modern-shell .stage-inner > .ptj-stage,
-  .era-modern-shell .stage-inner > .quest-stage,
-  .era-modern-shell .stage-inner > .saveload-stage,
-  .era-modern-shell .stage-inner > .shop-stage,
-  .era-modern-shell .stage-inner > .sovereign-stage,
-  .era-modern-shell .stage-inner > .treasury-stage,
-  .era-modern-shell .stage-inner > .wardrobe-stage {
-    min-height: calc(240px * var(--era-ui-scale, 1));
-  }
+/* 标题页：不覆盖它自己的 min-height，只让它参与弹性分配 */
+.era-modern-shell .stage-inner > .title-stage {
+  flex: 1 1 auto;
+}
+
+/* 外层只在「所有页内滚动都够不着」时兜底，且不裁内容 */
+.era-modern-shell .stage-inner {
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }

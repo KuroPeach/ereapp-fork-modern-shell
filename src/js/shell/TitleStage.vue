@@ -104,6 +104,8 @@ function trigger(acc, disabled = false) {
   min-height: min(520px, 70vh);
   display: flex;
   align-items: stretch;
+  // 背景层是 absolute inset:0，外层必须继续 hidden，否则背景会随内容滚走。
+  // 实际滚动交给下面的 .ts-foreground（见 2026-12-09 修复：矮屏按钮被裁）。
   overflow: hidden;
   border-radius: 12px;
   border: 1px solid rgba(212, 168, 83, 0.34);
@@ -142,8 +144,15 @@ function trigger(acc, disabled = false) {
   position: relative;
   z-index: 2;
   flex: 1;
+  min-height: 0;
   display: flex;
-  align-items: center;
+  // 顶部对齐而不是居中：内容比可视区高时，居中会把首尾两端都裁掉，
+  // 顶部对齐至少保证 logo 与第一个按钮从完整位置开始。
+  align-items: flex-start;
+  // 只有前景列滚动，背景图保持固定（见 .title-stage 的注释）
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 36px 44px;
 
   @media (max-width: 780px) {
@@ -309,6 +318,36 @@ function trigger(acc, disabled = false) {
   .ts-meta-pill {
     font-size: 11px;
     padding: 2px 8px;
+  }
+}
+
+/* 矮屏（折叠态横屏 344 CSS px 高、或分屏）：压缩 logo 与间距，让按钮尽量
+   一屏放完。放不下时依赖 .title-stage 的滚动，不再裁切。 */
+@media (max-height: 460px) {
+  .ts-foreground {
+    padding: 16px 20px 20px;
+  }
+
+  .ts-brand-col {
+    gap: 10px;
+  }
+
+  .ts-logo-img {
+    width: min(300px, 100%);
+  }
+
+  .ts-menu {
+    gap: 8px;
+    margin-top: 2px;
+  }
+
+  .ts-menu-btn {
+    padding: 8px 14px;
+    font-size: 14px;
+  }
+
+  .ts-credits {
+    margin-top: 4px;
   }
 }
 </style>

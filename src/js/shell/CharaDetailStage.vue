@@ -461,11 +461,14 @@ onBeforeUnmount(() => {
 <style scoped lang="scss">
 .chara-detail-stage {
   flex: 1;
+  // ⚠️ 2026-12-09 关键修复：原来这里和 .cd-body-scroll **都开了 overflow-y:auto**，
+  // 形成两层滚动。手指在正文上滑时手势被内层吃掉，正文滚到底就停了，
+  // 永远滑不到下面的操作区——玩家看到的就是「最后一排按钮显示不全」。
+  // 现在只保留这一层滚动（整页滚），正文区改成随内容自然长高、不再自己滚。
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  // 安全阀：各段都设了固定下限后，这里只保证正文不被挤爆而不再吞掉内容
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -653,11 +656,11 @@ onBeforeUnmount(() => {
 }
 
 .cd-reading-band {
-  flex: 1 1 auto;
-  // 固定下限 + 有富裕才拉长：正文区至少留 8 行，屏幕再矮也不塌成 0 高度。
-  // 原来只有 min-height:0，被上下的头部和操作栏各按内容撑开后挤成一条缝，
-  // 正文就"漏"到背景上了（见 2026-12-09 窄屏复现）。
-  min-height: calc(132px * var(--era-ui-scale, 1));
+  // 现在整页只有根节点一层滚动，正文可以按内容长高；
+  // 这里给一个下限，保证内容短时正文区不会塌成一条缝。
+  // flex 不再参与收缩分配（0 0 auto），否则内容短时也会被压。
+  flex: 0 0 auto;
+  min-height: calc(120px * var(--era-ui-scale, 1));
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
   gap: 8px;
@@ -702,9 +705,9 @@ onBeforeUnmount(() => {
 }
 
 .cd-body-scroll {
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
+  // 不再自己滚动（见 .chara-detail-stage 的注释）：随内容自然长高，
+  // 由舞台根节点统一滚动，避免嵌套滚动截走手势。
+  // 正文很长时整页滚动仍然可用，操作区因此永远滑得到。
   padding: 12px 16px;
   border-radius: 5px;
   background: rgba(15, 12, 20, 0.82);
@@ -716,10 +719,14 @@ onBeforeUnmount(() => {
 }
 
 .cd-action-dock {
-  flex: none;
-  // 操作区同样是定高内容：行数由按钮数量决定，不允许被压扁
+  flex: 0 0 auto;
+  // 操作区按按钮数量决定行数，**不压缩**；矮屏溢出时由舞台整体滚动滑到。
+  // 列数改为按可用宽度自动适配：10 个按钮在 2 列时是 5 行（太高），
+  // 3 列时 4 行、4 列时 3 行。固定断点做不到这点——620px 宽时 3 列明明放得下，
+  // 却因为断点在 1100px 被强制成 2 列，白白多出两行高度。
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  align-content: start;
   gap: 6px;
   padding: 8px 10px;
   border-radius: 5px;
@@ -774,11 +781,10 @@ onBeforeUnmount(() => {
   flex: none;
 }
 
-@media (max-width: 1100px) {
-  .cd-action-dock {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
+// 2026-12-09：固定 2 列断点已删除。
+// 它会在 620~1100px 宽时强行把 10 个按钮排成 5 行，明明 3 列放得下，
+// 白白多吃两行高度，把正文和最后一排按钮一起挤没。
+// 现在由 auto-fit + minmax(148px, 1fr) 按实际宽度决定列数。
 
 @media (max-width: 720px) {
   .cd-gauges-row {
@@ -796,6 +802,8 @@ onBeforeUnmount(() => {
 @media (max-height: 560px) {
   .chara-detail-stage {
     gap: 5px;
+    // 矮屏上根节点必须有下限，否则整页被压到可视高度以内、内容被裁
+    min-height: calc(300px * var(--era-ui-scale, 1));
   }
 
   .cd-header-card {
@@ -814,10 +822,11 @@ onBeforeUnmount(() => {
 
   .cd-act-btn {
     padding: 4px 7px;
+    font-size: calc(11.5px * var(--era-ui-scale, 1));
   }
 
   .cd-reading-band {
-    min-height: calc(104px * var(--era-ui-scale, 1));
+    min-height: calc(96px * var(--era-ui-scale, 1));
   }
 
   .cd-body-scroll {
