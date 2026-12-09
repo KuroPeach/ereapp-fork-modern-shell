@@ -664,12 +664,15 @@ onBeforeUnmount(() => {
 .cd-reading-band {
   // 三段式的中间段：吃满头部与操作栏之间的剩余高度，由内部的
   // .cd-body-scroll 负责滚动。这是本页**唯一**的滚动容器，手势不会被抢。
+  //
+  // 2026-12-09（玩家反馈后调整）：正文是游戏的数据界面，可读性优先。
+  // 原来下限是 0，折叠态横屏只剩 42px（约两行半），观感很差。
+  // 现在给 120px 硬下限（约 7 行），宁可让操作栏压缩/滚动，也不压正文。
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: calc(120px * var(--era-ui-scale, 1));
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
   gap: 8px;
-  // 剩余高度真的不足时（折叠态横屏 345px），也不让内容溢出到操作栏上
   overflow: hidden;
 }
 
@@ -852,16 +855,25 @@ onBeforeUnmount(() => {
 }
 
 // 极矮屏（折叠态横屏 778×345，可用高度仅 223px）：
-// 三段式在这里是极限工况——操作栏必须全显示（不然又回到"滑很远"），
-// 头部只能再压。正文压缩到两三行，靠它自己滚动看完整内容。
+// 2026-12-09 玩家反馈后重定策略——**正文是游戏数据界面，可读性优先**。
+// 宁可让操作栏缩短/翻页，也不能把正文压到 42px（两行半，观感很差）。
+// 这里正文保住 120px（约 7 行），操作栏让位；整页需要滑动时由根节点兜底滚动。
 @media (max-height: 400px) {
   .chara-detail-stage {
     gap: 4px;
+    // 极矮屏解除"禁止滚动"：正文 120px + 头部 + 操作栏合计会超出可视区。
+    // 此时改由根节点整页滚动（正文区在下面同步改为不滚），避免二层嵌套。
+    // 效果：正文保住了 7 行可读，按钮完整展开，向下翻一下就能看到。
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
   }
 
   .cd-header-card {
     padding: 4px 8px;
     gap: 3px;
+    // 头部在极矮屏钉住，滚走会让玩家失去角色信息
+    flex: none;
   }
 
   // 双槽在极矮屏改回两列并排，省一行高度
@@ -890,19 +902,31 @@ onBeforeUnmount(() => {
     padding: 2px 6px;
   }
 
+  // 正文在极矮屏维持 120px 下限（用户指定：正文是数据界面，可读性优先）
+  .cd-reading-band {
+    min-height: calc(120px * var(--era-ui-scale, 1));
+    flex: 1 0 auto;
+  }
+
+  // 整页已由根节点接管滚动，正文区内部**不再滚**，避免又变成二层嵌套
+  // （那正是 2.3.1 的病根）。正文随内容长高，由外层统一翻动。
+  .cd-body-scroll {
+    min-height: 0;
+    overflow: visible;
+  }
+
   .cd-action-dock {
     padding: 4px 6px;
     gap: 3px;
-    max-height: 58%;
+    // 操作栏不再限高：极矮屏下若限高会挤掉正文，改为完整展开，
+    // 整页滑动时可继续向下翻到后面的按钮
+    max-height: none;
+    overflow: visible;
   }
 
   .cd-act-btn {
     padding: 3px 6px;
     font-size: calc(11px * var(--era-ui-scale, 1));
-  }
-
-  .cd-body-scroll {
-    padding: 6px 8px;
   }
 
   .edge-page-btn {
