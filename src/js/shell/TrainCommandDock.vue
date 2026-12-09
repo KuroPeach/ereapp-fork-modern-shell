@@ -557,11 +557,16 @@ function trigger(acc) {
 }
 
 .dock-submenu-bar {
-  /* 原为 flex + wrap：按钮按内容取宽，一行能挤下五六个，但右侧留空、
-     各按钮宽度不齐，看起来「没填充」。改成与上方指令区一致的等分网格，
-     每枚都占满整格，视觉上整齐且不留缝。 */
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  /* 2026-12-10 第三次修正（玩家报障）：原来是
+       grid-template-columns: repeat(auto-fit, minmax(96px, 1fr))
+     等分网格。它的副作用是**把所有列强行拉成同宽**——「查看调教菜单」
+     「助手的工作指示」这类长名字只能在 96px 的格子里挤，被省略号截成
+     「查看调教…」，玩家根本分不清点哪个（已误触）。
+     名称能不能看全 > 边缘整不整齐，改回按内容取宽：
+     用 flex-wrap，每枚按钮自然宽度、不换行、不截断。
+     代价是右侧可能参差，但每一枚都读得全。 */
+  display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 5px;
   padding-top: 6px;
@@ -583,14 +588,14 @@ function trigger(acc) {
 }
 
 .sub-btn {
-  /* 网格等分后每格宽度一致，内容居中更整齐；原先按内容宽度排，左对齐即可 */
+  /* 按内容取宽：flex: 0 0 auto 让按钮不被压窄，名字永远完整 */
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  width: 100%;
-  min-width: 0;
-  padding: 4px 6px;
+  flex: 0 0 auto;
+  width: auto;
+  padding: 4px 9px;
   border-radius: 3px;
   font-size: calc(11.5px * var(--era-ui-scale, 1));
   font-family: inherit;
@@ -599,15 +604,11 @@ function trigger(acc) {
   color: #e4d8ce;
   cursor: pointer;
   transition: all 0.12s;
-  /* ⚠️ 2026-12-10：这里原来没有 nowrap。「查看调教菜单」「助手的工作指示」
-     这类长标签在窄屏会折成两行，把按钮高度撑到两倍——导致**折叠态按钮
-     反而比展开态更大、更占地**。强制单行 + 省略号，高度恒定。 */
+  /* 单行不折行（防止标签折两行把按钮撑成两倍高）。
+     但不截断——文字必须完整可读，宁可让按钮宽一点、右侧参差。 */
   white-space: nowrap;
-  overflow: hidden;
 
   > span:last-child {
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
