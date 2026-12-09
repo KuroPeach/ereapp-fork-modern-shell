@@ -259,7 +259,16 @@ function trigger(acc) {
 
 <style scoped lang="scss">
 .train-command-dock {
-  flex: none;
+  // 2026-12-10：原来 flex:none（绝不收缩）+ max-height:52vh。折叠屏矮的时候
+  // 它按内容撑满，把上面的正文区挤成 0 高度，正文里的次级按钮就看不到了。
+  // 现在允许它在空间紧张时收缩（flex: 0 1 auto），并给自己的滚动兜底：
+  // 指令按钮多的时候在这一块里滚，而不是去挤占正文。
+  flex: 0 1 auto;
+  // 88px ≈ 两行按钮 + 内边距。折叠态横屏（可用 223px）下与正文 120px
+  // 之和刚好放得下，不必牺牲任何一方。
+  min-height: calc(88px * var(--era-ui-scale, 1));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin-top: 8px;
   padding: 9px 11px;
   border-radius: 5px;
@@ -447,7 +456,13 @@ function trigger(acc) {
 
 .dock-cmd-scroll {
   overflow-y: auto;
-  min-height: 64px;
+  // 2026-12-10：原来 min-height:64px 是硬下限，折叠态下指令区总高被压到
+  // 88px 时，它独自吃掉 64px，把下面的 .dock-submenu-bar（次级按钮栏，
+  // 如点「穿脱衣服」后的 [1]/[4]/[100]）挤出容器外并被裁掉。
+  // 改成 min-height: 0 —— 允许它收缩到 0，把空间让给次级按钮栏。
+  min-height: 0;
+  // 用 flex 分配而不是固定 max-height：父级空间够就长，不够就缩
+  flex: 1 1 auto;
   max-height: clamp(210px, 28vh, 340px);
   padding-right: 2px;
 }
@@ -543,6 +558,20 @@ function trigger(acc) {
   gap: 5px;
   padding-top: 6px;
   border-top: 1px solid rgba(207, 168, 107, 0.2);
+
+  /* ⚠️ 2026-12-10 修复「折叠态点穿脱衣服不显示次级按钮」：
+     次级按钮栏（[1]/[4]/[100] 这类出口）必须始终可见。仅用 flex:none
+     不够——指令区高度不足时它会被挤出可视区，需要滑动才看得到。
+     用 sticky 把它钉在指令区可视底部：指令列表可以滚，这一栏永远在。 */
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  flex: none;
+  // sticky 元素必须有实底背景，否则会透出下方正在滚动的指令按钮
+  background: rgba(14, 11, 19, 0.97);
+  max-height: 40%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .sub-btn {
@@ -608,4 +637,100 @@ function trigger(acc) {
 }
 
 /* 折叠竖屏以外不会再更窄，此处无需再加档 */
+
+/* ─────────────────────────────────────────────────────────────
+   极矮屏（折叠态横屏 778×345，可用高度约 223px）的空间优先级：
+
+   指令区总共只能分到约 95px（见 ModernShell 的正文 120px 下限）。
+   这里装不下「顶栏 + 最近执行 + 指令列表 + 次级按钮栏」四层，
+   必须按玩家的使用优先级取舍：
+
+   1. **次级按钮栏**（如点「穿脱衣服」后的 [1]/[4]/[100]）—— 刚需，
+      点完指令必须能看到出口，否则流程卡死。**优先保留。**
+   2. 指令列表 —— 逐条选命令，需要时在区内滚动。
+   3. 分类页签 / 过滤工具 —— 可以收起，滚动或滑动时再看。
+   4. 最近执行 —— 纯便利功能，矮屏直接隐藏。
+
+   这是 2026-12-10「折叠态点穿脱衣服不显示次级按钮」的修法。
+   ───────────────────────────────────────────────────────────── */
+@media (max-height: 460px) {
+  .train-command-dock {
+    // 内边距收窄，把空间让给内容
+    padding: 6px 8px;
+    gap: 4px;
+    margin-top: 5px;
+  }
+
+  // 最近执行：矮屏隐藏（便利功能）
+  .dock-recent-bar {
+    display: none;
+  }
+
+  // 顶栏（分类页签 + 过滤）：矮屏下压成**单行横向滚动**的紧凑条。
+  // 不能直接 display:none——那样玩家就没法切分类了；压成一行只占 ~22px。
+  .dock-top-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 3px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior: contain;
+    flex: none;
+    max-height: 22px;
+    align-items: center;
+  }
+
+  .dock-tabs {
+    flex-wrap: nowrap;
+    gap: 3px;
+  }
+
+  .dock-filter-tools {
+    flex-wrap: nowrap;
+    gap: 3px;
+    flex: none;
+  }
+
+  .dock-tab,
+  .tool-pill {
+    padding: 1px 5px;
+    font-size: calc(10px * var(--era-ui-scale, 1));
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .tab-icon {
+    width: 11px;
+    height: 11px;
+  }
+
+  .tab-count {
+    font-size: calc(9.5px * var(--era-ui-scale, 1));
+  }
+
+  // 指令列表：矮屏下可收缩到很小，靠自身滚动
+  .dock-cmd-scroll {
+    min-height: 0;
+    flex: 1 1 auto;
+    max-height: none;
+  }
+
+  // 次级按钮栏：矮屏下**钉住不被压缩**，这是刚需出口
+  .dock-submenu-bar {
+    flex: none;
+    max-height: none;
+    gap: 4px;
+    padding-top: 4px;
+  }
+
+  .sub-btn {
+    padding: 4px 8px;
+    font-size: calc(11px * var(--era-ui-scale, 1));
+  }
+
+  .train-cmd-btn {
+    padding: 4px 7px;
+    font-size: calc(11px * var(--era-ui-scale, 1));
+  }
+}
 </style>

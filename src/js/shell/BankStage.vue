@@ -327,6 +327,9 @@ function trigger(acc, disabled = false) {
   gap: 12px;
   padding: 12px 16px 16px;
   color: #efe7de;
+  // ⚠️ 2026-12-10：`height:100%` + padding 在 content-box 下会超出父级，
+  // 底部 28px 被裁（与 CharaDetailStage「最后一行显示不全」同一病根）。
+  box-sizing: border-box;
   height: 100%;
   min-height: 0;
   overflow-y: auto;

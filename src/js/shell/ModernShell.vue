@@ -1609,6 +1609,13 @@ body {
   height: 100%;
   overflow: hidden;
 }
+
+/* 注意：本项目**没有**全局 `box-sizing: border-box`，默认是 content-box。
+   所以 `height: 100%` 的元素若同时有 padding/border，实际占高会超出父级，
+   被 overflow:hidden 裁掉——CharaDetailStage 的「内栏最后一行显示不全」
+   就是这么来的。**给这类元素单独补 `box-sizing: border-box`**，
+   不要在这里加全局规则：全站布局是按 content-box 调的，
+   一次性改掉会让所有带 width:100% + padding 的元素变窄。 */
 </style>
 
 <style scoped lang="scss">
@@ -1839,7 +1846,12 @@ body {
 
 .passage-stage-band {
   flex: 1;
-  min-height: 0;
+  // 2026-12-10：原来这里是 min-height: 0，意思是「允许压缩到 0」。
+  // 调教态下指令区（TrainCommandDock）是 flex:none、按内容撑开，
+  // 折叠屏矮的时候它把正文挤成 0 高度——正文流里的次级按钮（如点
+  // 「穿脱衣服」后出现的 [1]/[4]/[100]）就看不见了，误以为按钮没出来。
+  // 给正文区一个可读下限，让它永远至少能显示几行。
+  min-height: calc(120px * var(--era-ui-scale, 1));
   display: flex;
   align-items: stretch;
   gap: 10px;

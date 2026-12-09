@@ -722,11 +722,17 @@ onBeforeUnmount(() => {
   // 本页唯一的滚动容器（三段式的中间段）：正文长就在这里滑，
   // 头部和操作栏都不动。
   //
-  // ⚠️ 2026-12-10 关键修复：这里是 CSS Grid 的子项（.cd-reading-band 是
+  // ⚠️ 2026-12-10 关键修复①：这里是 CSS Grid 的子项（.cd-reading-band 是
   // grid）。**grid/flex 子项的 min-height 默认是 auto**，意思是「不许小于
   // 内容高度」——只写 overflow-y:auto 根本不会出现滚动条，内容会直接把
   // 容器撑高、整段铺开。2.3.4「折叠态正文全部显示」就是这个原因。
   // 必须显式 min-height: 0 才能真正限高并让滚动生效。
+  //
+  // ⚠️ 2026-12-10 关键修复②（本次）：本项目**没有全局 box-sizing: border-box**。
+  // 默认 content-box 下 `height:100%` 只算内容区，padding(24px) 与 border(2px)
+  // 会**额外加上去**，实际占高 = 100% + 26px，于是被父级 overflow:hidden 裁掉
+  // ——表现为「内栏最后一行显示不全」。加 box-sizing: border-box 让高度含内边距。
+  box-sizing: border-box;
   min-height: 0;
   height: 100%;
   overflow-y: auto;
@@ -928,6 +934,8 @@ onBeforeUnmount(() => {
   // overscroll-behavior: auto 允许链式滚动——滑到正文底部后手势继续传给
   // 根节点，整页接着往下翻到操作栏。正文高度有界（120px），链式传递安全。
   .cd-body-scroll {
+    // 显式重申：极矮屏同样不能让 padding 顶出窗口（否则最后一行被切）
+    box-sizing: border-box;
     min-height: 0;
     height: 100%;
     overflow-y: auto;
