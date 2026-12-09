@@ -672,7 +672,11 @@ onBeforeUnmount(() => {
   min-height: calc(120px * var(--era-ui-scale, 1));
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
+  // grid 行也要能收缩，否则子项撑开的行高会顶破这一块
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
   gap: 8px;
+  // 这一块高度有界（flex 分配 + min-height），内部滚动才成立
   overflow: hidden;
 }
 
@@ -716,9 +720,15 @@ onBeforeUnmount(() => {
 
 .cd-body-scroll {
   // 本页唯一的滚动容器（三段式的中间段）：正文长就在这里滑，
-  // 头部和操作栏都不动。上一版把它改成随内容长高、让整页滚，
-  // 结果折叠屏要滑很远才看得到操作栏——玩家反馈的就是这个。
+  // 头部和操作栏都不动。
+  //
+  // ⚠️ 2026-12-10 关键修复：这里是 CSS Grid 的子项（.cd-reading-band 是
+  // grid）。**grid/flex 子项的 min-height 默认是 auto**，意思是「不许小于
+  // 内容高度」——只写 overflow-y:auto 根本不会出现滚动条，内容会直接把
+  // 容器撑高、整段铺开。2.3.4「折叠态正文全部显示」就是这个原因。
+  // 必须显式 min-height: 0 才能真正限高并让滚动生效。
   min-height: 0;
+  height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
@@ -902,24 +912,33 @@ onBeforeUnmount(() => {
     padding: 2px 6px;
   }
 
-  // 正文在极矮屏维持 120px 下限（用户指定：正文是数据界面，可读性优先）
+  // 正文在极矮屏固定为 120px 的可视窗口（用户指定：数据界面要能读）
+  // ⚠️ 必须是**固定高度 + 内部滚动**。2.3.4 用的是 min-height + overflow:visible，
+  // 结果正文随内容长高、把整段数据全部铺开（玩家实测「折叠状态正文全部显示」）。
   .cd-reading-band {
+    flex: 0 0 auto;
+    height: calc(120px * var(--era-ui-scale, 1));
     min-height: calc(120px * var(--era-ui-scale, 1));
-    flex: 1 0 auto;
+    max-height: calc(120px * var(--era-ui-scale, 1));
+    // 固定高度下 overflow:hidden 负责裁掉超出部分，内部 .cd-body-scroll 再滚
+    overflow: hidden;
   }
 
-  // 整页已由根节点接管滚动，正文区内部**不再滚**，避免又变成二层嵌套
-  // （那正是 2.3.1 的病根）。正文随内容长高，由外层统一翻动。
+  // 正文区保留内部滚动：窗口就这么高，内容多了在框里滑。
+  // overscroll-behavior: auto 允许链式滚动——滑到正文底部后手势继续传给
+  // 根节点，整页接着往下翻到操作栏。正文高度有界（120px），链式传递安全。
   .cd-body-scroll {
     min-height: 0;
-    overflow: visible;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: auto;
   }
 
   .cd-action-dock {
     padding: 4px 6px;
     gap: 3px;
-    // 操作栏不再限高：极矮屏下若限高会挤掉正文，改为完整展开，
-    // 整页滑动时可继续向下翻到后面的按钮
+    // 操作栏不设上限，完整展开；装不下时由根节点整页滚动翻到
     max-height: none;
     overflow: visible;
   }
