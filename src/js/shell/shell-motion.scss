@@ -22,8 +22,7 @@
   --maou-dur-mid: 0ms;
 }
 
-/* Layer 1: Obsidian-gold button sheen & tactile press (never blocks pointer events) */
-.era-modern-shell .maou-sheen-btn {
+/* Layer 1: Obsidian-gold button sheen & tactile press (never blocks pointer events) */.era-modern-shell .maou-sheen-btn {
   position: relative;
   overflow: hidden;
   transition:
@@ -358,4 +357,78 @@
   animation-duration: 0ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0ms !important;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   纵向预算：固定下限 + 有富裕才拉长（2026-12-09）
+
+   背景：各子页面根节点写的都是 `flex: 1; min-height: 0` —— 这是「允许
+   压缩到 0」的正规 flex 写法，但它只在「父容器自己有确定高度、且兄弟节点
+   都不抢空间」时成立。普通手机竖屏（≈390 CSS px 宽）下，头部卡片按内容
+   撑开、正文区又被允许压到 0，结果正文被挤成一条缝、内容溢出到背景上。
+
+   规则：舞台根节点给定可读的最低高度，高度富余时才由 flex 分配增长。
+   - 下限取 320px：约等于 8 行正文 + 一条操作栏，低于此值下滚动已无意义。
+   - 用 `min-height` 而不是 `height`：宽屏/展开态照常撑满，不多留白。
+   - `flex: 1 1 auto` + `min-height` 组合 = 「能长就长，至少这么高」。
+   - 父级 stage-inner 改为允许纵向滚动兜底，避免小屏整体溢出被裁掉。
+   ───────────────────────────────────────────────────────────── */
+
+.era-modern-shell .stage-inner > * {
+  /* 场景头、subpage 头等按内容定高的兄弟节点不参与压缩 */
+  flex-shrink: 0;
+}
+
+/* 兜底：各子页面都有最低下限后，整体可能比可视区高。这里允许纵向滚动，
+   而不是让 .modern-stage 的 overflow:hidden 把内容裁掉。只有溢出时才出现滚动条。 */
+.era-modern-shell .stage-inner {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.era-modern-shell .stage-inner > .hub-stage,
+.era-modern-shell .stage-inner > .ablup-stage,
+.era-modern-shell .stage-inner > .achievement-stage,
+.era-modern-shell .stage-inner > .atelier-stage,
+.era-modern-shell .stage-inner > .bank-stage,
+.era-modern-shell .stage-inner > .chara-roster-stage,
+.era-modern-shell .stage-inner > .chara-detail-stage,
+.era-modern-shell .stage-inner > .dungeon-stage,
+.era-modern-shell .stage-inner > .infra-stage,
+.era-modern-shell .stage-inner > .sanctum-stage,
+.era-modern-shell .stage-inner > .labo-stage,
+.era-modern-shell .stage-inner > .ptj-stage,
+.era-modern-shell .stage-inner > .quest-stage,
+.era-modern-shell .stage-inner > .saveload-stage,
+.era-modern-shell .stage-inner > .shop-stage,
+.era-modern-shell .stage-inner > .sovereign-stage,
+.era-modern-shell .stage-inner > .treasury-stage,
+.era-modern-shell .stage-inner > .wardrobe-stage {
+  flex: 1 1 auto;
+  /* 有富裕空间时继续长高，但永远不低于这个可读下限 */
+  min-height: calc(320px * var(--era-ui-scale, 1));
+}
+
+/* 矮屏：下限跟着降，但保持「至少几行可读」的语义，不让它归零 */
+@media (max-height: 560px) {
+  .era-modern-shell .stage-inner > .hub-stage,
+  .era-modern-shell .stage-inner > .ablup-stage,
+  .era-modern-shell .stage-inner > .achievement-stage,
+  .era-modern-shell .stage-inner > .atelier-stage,
+  .era-modern-shell .stage-inner > .bank-stage,
+  .era-modern-shell .stage-inner > .chara-roster-stage,
+  .era-modern-shell .stage-inner > .chara-detail-stage,
+  .era-modern-shell .stage-inner > .dungeon-stage,
+  .era-modern-shell .stage-inner > .infra-stage,
+  .era-modern-shell .stage-inner > .sanctum-stage,
+  .era-modern-shell .stage-inner > .labo-stage,
+  .era-modern-shell .stage-inner > .ptj-stage,
+  .era-modern-shell .stage-inner > .quest-stage,
+  .era-modern-shell .stage-inner > .saveload-stage,
+  .era-modern-shell .stage-inner > .shop-stage,
+  .era-modern-shell .stage-inner > .sovereign-stage,
+  .era-modern-shell .stage-inner > .treasury-stage,
+  .era-modern-shell .stage-inner > .wardrobe-stage {
+    min-height: calc(240px * var(--era-ui-scale, 1));
+  }
 }

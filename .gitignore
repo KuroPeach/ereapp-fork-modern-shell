@@ -4,3 +4,4 @@
 /artifacts
 /public
 .DS_Store
+*.bak-*

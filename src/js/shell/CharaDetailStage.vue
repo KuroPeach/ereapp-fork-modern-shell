@@ -465,10 +465,14 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  // 安全阀：各段都设了固定下限后，这里只保证正文不被挤爆而不再吞掉内容
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .cd-header-card {
   flex: none;
+  // 头部各段都是定高内容（身份行 / 双槽 / 页签条），按内容撑开、不参与压缩
   padding: 10px 13px;
   border-radius: 5px;
   background: rgba(19, 15, 25, 0.9);
@@ -649,8 +653,11 @@ onBeforeUnmount(() => {
 }
 
 .cd-reading-band {
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 auto;
+  // 固定下限 + 有富裕才拉长：正文区至少留 8 行，屏幕再矮也不塌成 0 高度。
+  // 原来只有 min-height:0，被上下的头部和操作栏各按内容撑开后挤成一条缝，
+  // 正文就"漏"到背景上了（见 2026-12-09 窄屏复现）。
+  min-height: calc(132px * var(--era-ui-scale, 1));
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
   gap: 8px;
@@ -710,6 +717,7 @@ onBeforeUnmount(() => {
 
 .cd-action-dock {
   flex: none;
+  // 操作区同样是定高内容：行数由按钮数量决定，不允许被压扁
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
@@ -780,6 +788,40 @@ onBeforeUnmount(() => {
   .cd-reading-band {
     grid-template-columns: 36px minmax(0, 1fr) 36px;
     gap: 5px;
+  }
+}
+
+// 矮屏（折叠屏展开竖屏 711×770、折叠态横屏 778×345 这类近方形内屏）：
+// 纵向预算本来就紧，头部与页签条改紧凑排版，把高度让给正文。
+@media (max-height: 560px) {
+  .chara-detail-stage {
+    gap: 5px;
+  }
+
+  .cd-header-card {
+    padding: 6px 9px;
+    gap: 4px;
+  }
+
+  .cd-nav-strip {
+    padding-top: 4px;
+  }
+
+  .cd-action-dock {
+    padding: 5px 7px;
+    gap: 4px;
+  }
+
+  .cd-act-btn {
+    padding: 4px 7px;
+  }
+
+  .cd-reading-band {
+    min-height: calc(104px * var(--era-ui-scale, 1));
+  }
+
+  .cd-body-scroll {
+    padding: 8px 10px;
   }
 }
 </style>
