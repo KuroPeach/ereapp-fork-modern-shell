@@ -671,6 +671,10 @@ function toggleCmdDock() {
 // 展开态/宽屏不受影响，正文照常显示。
 const passageCollapsed = ref(false);
 
+// 玩家手动点「正文」要求显示：优先级高于"没内容自动收起"，
+// 让他能主动调出来确认自己没漏读。内容消失时自动复位。
+const passageManualOpen = ref(false);
+
 // 折叠态判定用高度：内屏接近方形，宽度区分不了横竖（见项目既有约定）
 const isShortViewport = ref(false);
 
@@ -684,17 +688,57 @@ function updateViewportFlags() {
 // 但**正文里出现可点选按钮时必须自动展开**（如「穿脱衣服」弹出的
 // [1] 紧身护甲 / [4] 内裤 / [100] 算了）。否则玩家看不到选项、
 // 也点不了，会误以为游戏卡住。这是 2026-12-10 玩家提出的需求。
-const shouldShowPassage = computed(() => {
-  if (!isShortViewport.value) return true; // 宽屏恒显示
-  // 有选择项 → 自动展开。用 visibleLines（当前屏）而不是 props.lines，
-  // 否则历史里已经点过的旧按钮会一直把正文顶出来。
+/**
+ * 正文区是否有「真正需要给玩家看的内容」。
+ *
+ * 2026-12-10 玩家指出：调教阶段正文其实**啥都不显示**，却一直占着高度。
+ * 所以判定从「屏幕矮不矮」升级为「有没有内容要看」——展开状态下同样适用。
+ *
+ * 注意：调教空闲提示（"请选择下方调教指令"）**不算**正文内容——
+ * 它已经移到指令区上方常驻显示（见模板 .train-idle-cue 的位置），
+ * 正文收起时玩家照样能看到它。
+ */
+const hasPassageContent = computed(() => {
+  // ① 有实际渲染行（叙述、选项都算）
+  if (displayPassageLines.value.length > 0) return true;
+  // ② 有可点选按钮（穿脱衣服弹出的 [1]/[4]/[100]）
   if (hasActionableButtons(visibleLines.value)) return true;
+  // ③ 引擎在等"任意键继续"——必须让玩家看到提示
+  if (effectiveAny.value) return true;
+  return false;
+});
+
+const shouldShowPassage = computed(() => {
+  // 玩家手动要求显示 → 优先（哪怕判定为"没内容"，也让他看一眼）
+  if (passageManualOpen.value) return true;
+  // 没有内容 → 一律收起（不分折叠/展开，调教待命时占高度纯属浪费）
+  if (!hasPassageContent.value) return false;
+  // 有内容：玩家主动收起时尊重（矮屏才允许收起，宽屏给足空间不折腾）
+  if (!isShortViewport.value) return true;
   return !passageCollapsed.value;
 });
 
 function togglePassage() {
-  passageCollapsed.value = !passageCollapsed.value;
+  // 当前正在显示 → 收起；当前是收起（含自动收起）→ 手动强制展开
+  if (shouldShowPassage.value) {
+    passageManualOpen.value = false;
+    passageCollapsed.value = true;
+  } else {
+    passageManualOpen.value = true;
+    passageCollapsed.value = false;
+  }
 }
+
+// 离开调教/换场景时复位手动展开位，避免下次进来还硬撑开着。
+// 注意不能盯 hasPassageContent —— 那样玩家在空正文上点"正文"会立刻被复位，
+// 等于点了没反应。这里只在场景标识变化时清。
+watch(
+  () => props.shellState?.scene?.mode,
+  () => {
+    passageManualOpen.value = false;
+    passageCollapsed.value = false;
+  },
+);
 
 const uiScale = computed(() =>
   Number((passageFontSize.value / 17).toFixed(4)),
@@ -1631,14 +1675,6 @@ onBeforeUnmount(() => {
                 >
                   {{ shellState.choices.train.hintText }}
                 </p>
-                <div
-                  v-if="isTrainActive && displayPassageLines.length === 0"
-                  class="train-idle-cue"
-                >
-                  <p class="train-idle-sub">
-                    请选择下方调教指令，或在底部命令行输入 [编号] 回车执行。
-                  </p>
-                </div>
                 <div v-if="effectiveAny" class="continue-cue">
                   <span class="cue-arrow" />
                   <span>{{
@@ -1675,6 +1711,25 @@ onBeforeUnmount(() => {
               passagePaging.nextAcc
             }}</span>
           </button>
+        </div>
+
+        <!-- 调教待命提示：2026-12-10 从正文卡片里搬出来。
+             正文变"按需显示"后，待命时正文整体收起，提示若还留在里面
+             就永远看不到。移到指令区上方常驻，位置也更贴合它的含义
+             （它本来就是指引玩家看下方指令的）。 -->
+        <p
+          v-if="isTrainActive && shellState.choices?.train?.hintText"
+          class="train-hint-banner is-standalone"
+        >
+          {{ shellState.choices.train.hintText }}
+        </p>
+        <div
+          v-if="isTrainActive && !shouldShowPassage"
+          class="train-idle-cue is-standalone"
+        >
+          <p class="train-idle-sub">
+            请选择下方调教指令，或在底部命令行输入 [编号] 回车执行。
+          </p>
         </div>
 
         <TrainCommandDock
@@ -2156,6 +2211,12 @@ body {
   gap: 6px;
 }
 
+/* 独立版（摆在指令区上方，正文收起时也可见）：收紧留白，别抢指令高度 */
+.train-idle-cue.is-standalone {
+  flex: none;
+  margin: 6px 0 0;
+}
+
 .train-hint-banner {
   margin: 0;
   padding: 7px 11px;
@@ -2165,6 +2226,12 @@ body {
   color: #ffd75e;
   font-size: calc(13px * var(--era-ui-scale, 1));
   line-height: 1.55;
+}
+
+/* 独立版：不再嵌在正文卡片里，需要自带上下间距 + 不参与 flex 压缩 */
+.train-hint-banner.is-standalone {
+  flex: none;
+  margin: 6px 0 0;
 }
 
 .train-idle-sub {

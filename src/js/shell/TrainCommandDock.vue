@@ -263,9 +263,13 @@ function trigger(acc) {
   // 它按内容撑满，把上面的正文区挤成 0 高度，正文里的次级按钮就看不到了。
   // 现在允许它在空间紧张时收缩（flex: 0 1 auto），并给自己的滚动兜底：
   // 指令按钮多的时候在这一块里滚，而不是去挤占正文。
-  flex: 0 1 auto;
-  // 88px ≈ 两行按钮 + 内边距。折叠态横屏（可用 223px）下与正文 120px
-  // 之和刚好放得下，不必牺牲任何一方。
+  //
+  // 2026-12-10 第二次修正（玩家截图为证）：玩家把正文收起后，下半屏空了
+  // 一大块（约 130px），指令区却没跟着长高——因为 flex: 0 1 auto 只许收缩、
+  // **不许长大**，省下来的空间没人接收。改成 flex: 1 1 auto 让它吸收
+  // 正文让出的全部空间；同时去掉 max-height:52vh（那是它的第二道上限）。
+  // 指挥区原本的「不许无限长」的需求由下面的 .dock-cmd-scroll 自己管。
+  flex: 1 1 auto;
   min-height: calc(88px * var(--era-ui-scale, 1));
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -277,7 +281,6 @@ function trigger(acc) {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  max-height: 52vh;
 }
 
 .dock-top-bar {
@@ -462,8 +465,13 @@ function trigger(acc) {
   // 改成 min-height: 0 —— 允许它收缩到 0，把空间让给次级按钮栏。
   min-height: 0;
   // 用 flex 分配而不是固定 max-height：父级空间够就长，不够就缩
+  //
+  // 2026-12-10 第二次修正：原来这里是 max-height: clamp(210px, 28vh, 340px)。
+  // 折叠态 28vh 只有约 96px，于是外层虽然长高了、里面这道上限却把列表
+  // 卡死在 96px —— 玩家看到的"多出来的空间没人用"正是这个。
+  // 父级已经是 flex:1 且自己有 min-height，这里不需要再设上限，
+  // 让它老实按父级剩余空间分配（flex:1 1 auto 已足够）。
   flex: 1 1 auto;
-  max-height: clamp(210px, 28vh, 340px);
   padding-right: 2px;
 }
 

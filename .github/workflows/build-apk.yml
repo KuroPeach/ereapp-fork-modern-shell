@@ -72,7 +72,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon -PversionName=2.3.8 -PversionCode=202612098
+          ./gradlew assembleRelease --no-daemon -PversionName=2.3.9 -PversionCode=202612099
 
       - name: Collect APK
         run: |
