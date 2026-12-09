@@ -583,6 +583,28 @@ const passageFontSize = computed(() => {
   return Number.isFinite(n) && n >= 14 && n <= 24 ? n : 17;
 });
 
+// 2026-12-10（玩家要求）：命令行输入框默认收起，腾出纵向空间给正文与按钮。
+// 点头部「输入栏」按钮唤出；唤出后自动聚焦。
+//
+// ⚠️ 安全约束：引擎在等玩家输入（inputParam.key 为真）时**必须**显示，
+// 否则玩家看不到输入提示、也敲不进编号，整局会卡死。所以这里只在
+// 「引擎没在等输入」时才允许收起。
+const cmdDockOpen = ref(false);
+
+const shouldShowCmdDock = computed(() => {
+  if (props.inputParam?.key) return true; // 引擎在等输入，强制显示
+  return cmdDockOpen.value;
+});
+
+function toggleCmdDock() {
+  cmdDockOpen.value = !cmdDockOpen.value;
+  if (!cmdDockOpen.value) return;
+  nextTick(() => {
+    const el = document.querySelector('.modern-cli-input input');
+    el?.focus?.();
+  });
+}
+
 const uiScale = computed(() =>
   Number((passageFontSize.value / 17).toFixed(4)),
 );
@@ -1077,6 +1099,20 @@ onBeforeUnmount(() => {
           <div class="head-nav">
             <button
               type="button"
+              class="head-btn cmd-toggle-btn"
+              data-cmd-toggle
+              :title="
+                shouldShowCmdDock
+                  ? '收起命令行输入框（腾出纵向空间）'
+                  : '展开命令行输入框（输入指令编号后回车执行）'
+              "
+              :aria-pressed="shouldShowCmdDock"
+              @click="toggleCmdDock()"
+            >
+              输入栏
+            </button>
+            <button
+              type="button"
               class="head-btn right-toggle-btn"
               @click="toggleRightDrawer()"
             >
@@ -1527,7 +1563,7 @@ onBeforeUnmount(() => {
           @trigger-action="emit('value-return', Number($event))"
         />
 
-        <footer class="modern-cmd-dock" @click.stop>
+        <footer v-if="shouldShowCmdDock" class="modern-cmd-dock" @click.stop>
           <div class="cmd-box">
             <span class="cmd-sig">&gt;</span>
             <el-input
@@ -1846,12 +1882,12 @@ body {
 
 .passage-stage-band {
   flex: 1;
-  // 2026-12-10：原来这里是 min-height: 0，意思是「允许压缩到 0」。
-  // 调教态下指令区（TrainCommandDock）是 flex:none、按内容撑开，
-  // 折叠屏矮的时候它把正文挤成 0 高度——正文流里的次级按钮（如点
-  // 「穿脱衣服」后出现的 [1]/[4]/[100]）就看不见了，误以为按钮没出来。
-  // 给正文区一个可读下限，让它永远至少能显示几行。
-  min-height: calc(120px * var(--era-ui-scale, 1));
+  // 2026-12-10：正文最小高度改为 60px（玩家指定，折叠/展开都用这个值）。
+  // 此前是 120px，折叠态横屏（可用仅 223px）下它把指令区压到 88px，
+  // 指令区内部再扣掉顶栏与次级按钮栏后，指令列表只剩 14px ——
+  // 表现为「调教按钮全都不见了」。
+  // 60px ≈ 3 行正文，既保证正文可读，又把空间还给指令区。
+  min-height: calc(60px * var(--era-ui-scale, 1));
   display: flex;
   align-items: stretch;
   gap: 10px;
@@ -2206,6 +2242,92 @@ body {
 
   .edge-page-btn {
     width: 38px;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   场景头单行化（2026-12-10 玩家要求）
+
+   「状态栏」最左、「参数与槽位」最右，两者原本就分别落在 .scene-title
+   与 .head-nav 两端，靠 justify-content: space-between 分开。
+   问题是两边都 flex-wrap: wrap，窄屏时会各自折行，头部变成两三行，
+   白白吃掉纵向空间（折叠态尤其致命）。
+
+   这里在窄屏强制单行：两侧都不换行，放不下的部分改成横向滚动，
+   保证头部永远只有一行。
+   ───────────────────────────────────────────────────────────── */
+@media (max-width: 1060px) {
+  .scene-head {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 5px;
+    margin-bottom: 7px;
+  }
+
+  .scene-title {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    min-width: 0;
+    flex: 1 1 auto;
+
+    h1 {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  .scene-sub {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 右侧按钮组：单行横滚，不折行 */
+  .head-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior: contain;
+    flex: 0 1 auto;
+    max-width: 62%;
+    gap: 4px;
+    justify-content: flex-end;
+
+    /* 隐藏横向滚动条（移动端不需要视觉提示） */
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .head-nav .head-btn {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+/* 极矮屏（折叠态横屏）：头部再紧凑一些，进一步省纵向空间 */
+@media (max-height: 460px) {
+  .scene-head {
+    padding-bottom: 4px;
+    margin-bottom: 5px;
+  }
+
+  .scene-title h1 {
+    font-size: calc(17px * var(--era-ui-scale, 1));
+    letter-spacing: 0.5px;
+  }
+
+  .head-nav .head-btn {
+    padding: 2px 7px;
+    font-size: calc(11px * var(--era-ui-scale, 1));
+  }
+
+  .font-size-group {
+    display: none;
   }
 }
 

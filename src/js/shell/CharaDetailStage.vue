@@ -665,11 +665,11 @@ onBeforeUnmount(() => {
   // 三段式的中间段：吃满头部与操作栏之间的剩余高度，由内部的
   // .cd-body-scroll 负责滚动。这是本页**唯一**的滚动容器，手势不会被抢。
   //
-  // 2026-12-09（玩家反馈后调整）：正文是游戏的数据界面，可读性优先。
-  // 原来下限是 0，折叠态横屏只剩 42px（约两行半），观感很差。
-  // 现在给 120px 硬下限（约 7 行），宁可让操作栏压缩/滚动，也不压正文。
+  // 2026-12-10（玩家最终定调）：正文最小 60px（约 3 行），展开态同样适用。
+  // 之前 120px 虽然正文舒服，但把操作区/指令区挤没了——「保正文」和
+  // 「保按钮」在矮屏上是零和的，玩家选择给按钮让路。
+  min-height: calc(60px * var(--era-ui-scale, 1));
   flex: 1 1 auto;
-  min-height: calc(120px * var(--era-ui-scale, 1));
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
   // grid 行也要能收缩，否则子项撑开的行高会顶破这一块
@@ -918,14 +918,14 @@ onBeforeUnmount(() => {
     padding: 2px 6px;
   }
 
-  // 正文在极矮屏固定为 120px 的可视窗口（用户指定：数据界面要能读）
+  // 正文在极矮屏固定为 60px 的可视窗口（玩家指定，与展开态一致）
   // ⚠️ 必须是**固定高度 + 内部滚动**。2.3.4 用的是 min-height + overflow:visible，
   // 结果正文随内容长高、把整段数据全部铺开（玩家实测「折叠状态正文全部显示」）。
   .cd-reading-band {
     flex: 0 0 auto;
-    height: calc(120px * var(--era-ui-scale, 1));
-    min-height: calc(120px * var(--era-ui-scale, 1));
-    max-height: calc(120px * var(--era-ui-scale, 1));
+    height: calc(60px * var(--era-ui-scale, 1));
+    min-height: calc(60px * var(--era-ui-scale, 1));
+    max-height: calc(60px * var(--era-ui-scale, 1));
     // 固定高度下 overflow:hidden 负责裁掉超出部分，内部 .cd-body-scroll 再滚
     overflow: hidden;
   }
