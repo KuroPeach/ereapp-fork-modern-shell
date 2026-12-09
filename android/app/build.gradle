@@ -16,7 +16,7 @@ def releaseKeyAlias = signingValue('ANDROID_KEY_ALIAS')
 def releaseKeyPassword = signingValue('ANDROID_KEY_PASSWORD') ?: releaseStorePassword
 def hasReleaseSigning = releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
 
-def resolvedVersionName = (project.findProperty('versionName') ?: System.getenv('CI_COMMIT_TAG') ?: '2.3.2').toString().replaceFirst(/^v/, '')
+def resolvedVersionName = (project.findProperty('versionName') ?: System.getenv('CI_COMMIT_TAG') ?: '2.3.3').toString().replaceFirst(/^v/, '')
 def resolvedVersionCode = (project.findProperty('versionCode') ?: 33).toString().toInteger()
 
 android {

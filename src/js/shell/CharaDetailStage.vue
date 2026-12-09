@@ -461,15 +461,21 @@ onBeforeUnmount(() => {
 <style scoped lang="scss">
 .chara-detail-stage {
   flex: 1;
-  // ⚠️ 2026-12-09 关键修复：原来这里和 .cd-body-scroll **都开了 overflow-y:auto**，
-  // 形成两层滚动。手指在正文上滑时手势被内层吃掉，正文滚到底就停了，
-  // 永远滑不到下面的操作区——玩家看到的就是「最后一排按钮显示不全」。
-  // 现在只保留这一层滚动（整页滚），正文区改成随内容自然长高、不再自己滚。
+  // 2026-12-09 终版：三段式固定布局（头部固定 / 正文自滚 / 操作栏固定）。
+  //
+  // 前两版的教训：
+  // a) 正文区和根节点都开 overflow-y:auto → 手势被内层吃掉，滑不到底部按钮；
+  // b) 只留根节点整页滚动 → 正文变成长文档，折叠屏要滑很远才见到操作栏。
+  //
+  // 正解是**只让正文区滚**：头部与操作栏都 flex:none 钉住，中间的
+  // .cd-reading-band 吃满剩余高度并在内部滚动。这样操作栏永远在屏幕底部，
+  // 不用滑动就能点到；正文再长也只滚中间那一块。
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  overflow-y: auto;
+  // 根节点不再滚动（否则又变回二层嵌套）
+  overflow: hidden;
   overscroll-behavior: contain;
 }
 
@@ -656,14 +662,15 @@ onBeforeUnmount(() => {
 }
 
 .cd-reading-band {
-  // 现在整页只有根节点一层滚动，正文可以按内容长高；
-  // 这里给一个下限，保证内容短时正文区不会塌成一条缝。
-  // flex 不再参与收缩分配（0 0 auto），否则内容短时也会被压。
-  flex: 0 0 auto;
-  min-height: calc(120px * var(--era-ui-scale, 1));
+  // 三段式的中间段：吃满头部与操作栏之间的剩余高度，由内部的
+  // .cd-body-scroll 负责滚动。这是本页**唯一**的滚动容器，手势不会被抢。
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
   gap: 8px;
+  // 剩余高度真的不足时（折叠态横屏 345px），也不让内容溢出到操作栏上
+  overflow: hidden;
 }
 
 .edge-page-btn {
@@ -705,9 +712,13 @@ onBeforeUnmount(() => {
 }
 
 .cd-body-scroll {
-  // 不再自己滚动（见 .chara-detail-stage 的注释）：随内容自然长高，
-  // 由舞台根节点统一滚动，避免嵌套滚动截走手势。
-  // 正文很长时整页滚动仍然可用，操作区因此永远滑得到。
+  // 本页唯一的滚动容器（三段式的中间段）：正文长就在这里滑，
+  // 头部和操作栏都不动。上一版把它改成随内容长高、让整页滚，
+  // 结果折叠屏要滑很远才看得到操作栏——玩家反馈的就是这个。
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 12px 16px;
   border-radius: 5px;
   background: rgba(15, 12, 20, 0.82);
@@ -719,13 +730,19 @@ onBeforeUnmount(() => {
 }
 
 .cd-action-dock {
-  flex: 0 0 auto;
-  // 操作区按按钮数量决定行数，**不压缩**；矮屏溢出时由舞台整体滚动滑到。
-  // 列数改为按可用宽度自动适配：10 个按钮在 2 列时是 5 行（太高），
-  // 3 列时 4 行、4 列时 3 行。固定断点做不到这点——620px 宽时 3 列明明放得下，
-  // 却因为断点在 1100px 被强制成 2 列，白白多出两行高度。
+  // 三段式的末段：钉在底部，永远可见（不用滑到底就点得到）。
+  // 但它自己也可能很高（窄屏 2 列 10 个按钮 = 5 行），所以给它一个
+  // 高度上限 + 自己的滚动。注意它与正文区是**兄弟**关系，不是嵌套，
+  // 各自滚各自的，不会出现「手势被内层抢走」的问题。
+  flex: 0 1 auto;
+  min-height: calc(64px * var(--era-ui-scale, 1));
+  max-height: 44%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  // 148px 在 345px 宽的折叠竖屏上只能排 1 列（10 行，太高），
+  // 降到 116px 就能排 2 列（5 行）。按钮标签本身会省略号截断，够用。
+  grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
   align-content: start;
   gap: 6px;
   padding: 8px 10px;
@@ -802,8 +819,9 @@ onBeforeUnmount(() => {
 @media (max-height: 560px) {
   .chara-detail-stage {
     gap: 5px;
-    // 矮屏上根节点必须有下限，否则整页被压到可视高度以内、内容被裁
-    min-height: calc(300px * var(--era-ui-scale, 1));
+    // 三段式布局下根节点不再需要下限：头部与操作栏钉住，正文区自己滚，
+    // 剩余高度不足时由正文区内部消化，不会裁内容。
+    min-height: 0;
   }
 
   .cd-header-card {
@@ -818,6 +836,9 @@ onBeforeUnmount(() => {
   .cd-action-dock {
     padding: 5px 7px;
     gap: 4px;
+    // 矮屏给操作栏更多份额（按钮是刚需），正文相应变矮但仍可滚
+    max-height: 52%;
+    min-height: calc(56px * var(--era-ui-scale, 1));
   }
 
   .cd-act-btn {
@@ -825,12 +846,67 @@ onBeforeUnmount(() => {
     font-size: calc(11.5px * var(--era-ui-scale, 1));
   }
 
-  .cd-reading-band {
-    min-height: calc(96px * var(--era-ui-scale, 1));
+  .cd-body-scroll {
+    padding: 8px 10px;
+  }
+}
+
+// 极矮屏（折叠态横屏 778×345，可用高度仅 223px）：
+// 三段式在这里是极限工况——操作栏必须全显示（不然又回到"滑很远"），
+// 头部只能再压。正文压缩到两三行，靠它自己滚动看完整内容。
+@media (max-height: 400px) {
+  .chara-detail-stage {
+    gap: 4px;
+  }
+
+  .cd-header-card {
+    padding: 4px 8px;
+    gap: 3px;
+  }
+
+  // 双槽在极矮屏改回两列并排，省一行高度
+  .cd-gauges-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .cd-nav-strip {
+    padding-top: 3px;
+  }
+
+  .cd-pill,
+  .cd-badge {
+    font-size: calc(10.5px * var(--era-ui-scale, 1));
+    padding: 0 5px;
+  }
+
+  .cd-name {
+    font-size: calc(14px * var(--era-ui-scale, 1));
+  }
+
+  .cd-page-dot,
+  .cd-nav-btn {
+    font-size: calc(11px * var(--era-ui-scale, 1));
+    padding: 2px 6px;
+  }
+
+  .cd-action-dock {
+    padding: 4px 6px;
+    gap: 3px;
+    max-height: 58%;
+  }
+
+  .cd-act-btn {
+    padding: 3px 6px;
+    font-size: calc(11px * var(--era-ui-scale, 1));
   }
 
   .cd-body-scroll {
-    padding: 8px 10px;
+    padding: 6px 8px;
+  }
+
+  .edge-page-btn {
+    width: 32px;
   }
 }
 </style>
