@@ -2087,11 +2087,18 @@ body {
   // 内容多时正文靠 max-height 顶住、自己内部滚动，不会无限吃掉指令区。
   flex: 1 1 auto;
   min-height: calc(60px * var(--era-ui-scale, 1));
-  // 上限放宽到 70%：指令区已改成 flex:0 1 auto（贴合内容），
-  // 正文可以直接拿满剩余空间。留 70% 上限只是防止正文内容极多时
-  // 把指令区挤到 88px 以下（它还有 min-height 兜底，但别指望兜底救场）。
-  // 玩家明确说"展开时正文框也太小"，所以这里给得大方一些。
-  max-height: 70%;
+  // 2026-12-11（玩家：无底部固定按钮时正文应该自动占满）
+  //
+  // **不要再给正文设 max-height**。它本身就是留白的来源：
+  // 指令区已改成 flex:0 1 auto 贴合内容，正文又卡在 70% 上限时，
+  // 两者加起来小于容器高，剩下的空间没人要 —— 底部就是一片空。
+  //
+  // 现在完全交给 flex 分配，双方各自靠 min-height 互保：
+  //   · 正文 flex:1 吃满所有剩余（空间富裕时它拿到全部）
+  //   · 指令区 flex:0 1 auto + min-height 88px（内容多时被压但有下限）
+  //   · 正文 min-height 60px（指令区内容极多时它也不会被压没）
+  // 空间不足时两者按 flex-shrink 收缩，各自的下限阻止谁被挤成 0。
+  max-height: none;
   overflow: hidden;
   display: flex;
   align-items: stretch;
@@ -2580,13 +2587,9 @@ body {
     display: none;
   }
 
-  /* 折叠态正文上限单独收紧。
-     可用约 251px，70% = 175px 会把指令区压到 76px（低于它 88px 下限），
-     指令列表只剩一两行、得滑着找。50% ≈ 125px，指令区还剩约 126px
-     —— 两边都够用。展开态（上面的 70%）不受影响。 */
-  .passage-stage-band {
-    max-height: 50%;
-  }
+  /* 折叠态：不再给正文设上限（上限本身会造成底部留白）。
+     让 flex 分配 + 双方 min-height 互保就行：
+     正文 min 60px、指令区 min 88px，剩下按 flex-shrink 收缩。 */
 }
 
 .maou-scene-ribbon {

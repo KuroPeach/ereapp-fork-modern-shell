@@ -224,6 +224,7 @@ onBeforeUnmount(() => {
   <section
     data-chara-detail-stage
     class="chara-detail-stage"
+    :class="{ 'has-no-dock': dockActions.length === 0 }"
     aria-label="角色档案详情"
     @click.stop
   >
@@ -758,6 +759,15 @@ onBeforeUnmount(() => {
   color: #ebe4de;
 }
 
+// 2026-12-11（玩家要求）：**没有底部按钮时，正文应该占满整个下半屏**。
+// 有底栏时正文和它分享空间（底栏 max-height 44%），无底栏时正文是唯一
+// 的纵向消费者，不该再留 60px 下限以外的空白、也不该被任何上限约束。
+// 判断依据由模板上的 .has-no-dock 类给出（dockActions.length === 0）。
+.chara-detail-stage.has-no-dock .cd-reading-band {
+  max-height: none;
+  flex: 1 1 auto;
+}
+
 .cd-action-dock {
   // 三段式的末段：钉在底部，永远可见（不用滑到底就点得到）。
   // 但它自己也可能很高（窄屏 2 列 10 个按钮 = 5 行），所以给它一个
@@ -934,20 +944,20 @@ onBeforeUnmount(() => {
     padding: 2px 6px;
   }
 
-  // 2026-12-10 玩家再定调：60px 是**兜底**不是固定值，正文要自适应。
+  // 2026-12-11 修正（玩家截图：无底部按钮时正文没占满，下方一片空）
   //
-  // 但不能退回 2.3.4 的写法（min-height + overflow:visible）——那样正文会
-  // 随内容长高、把全部数据铺开，正是玩家报的「折叠状态正文全部显示」。
+  // 这里曾留着一版"按内容撑高 + 40% 封顶"的旧写法（2.3.10 误判时代的产物），
+  // 它和主规则 flex:1 冲突 —— 折叠态下会把正文死死压在 40%，
+  // 下面空出一大片。已改回与主规则一致：吃满剩余。
   //
-  // 正确组合：flex 0 1 auto（按内容撑高）+ min-height 兜底 60px
-  //          + **max-height 封顶 40%** + overflow:hidden。
-  // 有 max-height 顶着，内容再多也不会把下面的操作栏挤出去；
-  // 内容少时则自然缩到内容高度（不低于 60px），不会白占地方。
+  // ⚠️ 不能退回 2.3.4 的 min-height + overflow:visible：那样正文会随内容
+  // 长高、把全部数据铺开（历史 bug「折叠状态正文全部显示」）。
+  // 现在靠 flex:1 吃满 + min-height 60px 兜底 + overflow:hidden 裁剪，
+  // 内容超了由内部 .cd-body-scroll 滚动，不会铺开。
   .cd-reading-band {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-height: calc(60px * var(--era-ui-scale, 1));
-    max-height: 40%;
-    // 高度有界，overflow:hidden 裁掉超出部分，内部 .cd-body-scroll 再滚
+    max-height: none;
     overflow: hidden;
   }
 
