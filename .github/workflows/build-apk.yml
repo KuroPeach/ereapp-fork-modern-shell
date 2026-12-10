@@ -2,6 +2,11 @@ name: Build APK
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: 构建完成后发布 Release（按需发布，不勾选只出 artifact）
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
@@ -86,8 +91,45 @@ jobs:
           name: ereapp-fork-apk
           path: artifacts/*.apk
 
-      - name: Release on tag
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: 读取版本号
+        id: ver
+        run: |
+          V=$(cat VERSION | tr -d '[:space:]')
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "版本: $V"
+
+      # 按需发布：推送 v* tag 或手动勾选 release 时才发。
+      # 平时构建只出 artifact，不产生 Release —— 避免每次调试都污染发布页。
+      - name: 发布 Release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.release == true
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: ere.app 双栏改版 ${{ steps.ver.outputs.version }}
+          body: |
+            ## 这是什么
+
+            EraElectron 安卓启动器 **ere.app 2.2.0** 的改版，移植了现代双栏外壳
+            （`__ui` 通道驱动）。三件套游戏（EraUma / maou / eraDIA）共用这一份。
+
+            ## 与原版的差异
+
+            - 现代双栏界面，31 个 Vue 组件
+            - 折叠屏适配（8 英寸内屏 / 近方形 778×345 与 711×770 都验证过）
+            - 顶部两行快捷栏：状态栏 · 标题 · 正文/输入栏/参数与槽位
+            - 正文按内容自动显隐，调教执行后自动展开
+            - 命令行输入栏改真开关（打开常驻、关闭隐藏）
+            - 长按查看按钮说明（安卓 WebView 不显示 title 属性）
+
+            ## 安装
+
+            包名 `io.github.kuroppeach.erefork`，**可与官方版共存**，可覆盖安装旧版。
+
+            签名 SHA-256：`3143608fc374e704dbdf6e8819149ba6969a5d63f26c2bb60fb33ad596ada800`
+
+            ## 需要配合
+
+            - 游戏包 `ere.config.json` 里设 `"shell": "modern"` 才启用双栏界面
+            - 用官方启动器时该键被忽略，界面回退经典单栏，功能不受影响
           files: artifacts/*.apk
+          fail_on_unmatched_files: true
