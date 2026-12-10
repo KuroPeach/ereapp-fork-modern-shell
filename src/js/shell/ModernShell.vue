@@ -729,6 +729,52 @@ function togglePassage() {
   }
 }
 
+// 2026-12-11（玩家报障）：执行调教指令后，正文本该独占刷出文本，
+// 折叠态却把正文藏起来了。
+//
+// 原因：自动收起是按"此刻有没有内容"判断的，而执行指令的那一瞬间
+// 新文本还没到（正文短暂为空）→ 判为"无内容"→ 收起。
+// 等文本到达时，passageCollapsed 可能已经被上一次判断写成了 true，
+// 于是新内容也被这个标记挡住，正文一直是收着的。
+//
+// 保险：**只要有新行出现，就解除收起状态**（玩家手动收起的情况除外——
+// 那是他的主动选择，不该被顶开）。用一个"本轮已手动收起"的标记区分。
+const userCollapsedManually = ref(false);
+
+watch(passageCollapsed, (v) => {
+  // 记住"是不是玩家自己点收的"
+  userCollapsedManually.value = v;
+});
+
+// 只要有新文本刷出（行数从 0 变正），就展开正文。
+// 玩家主动收起时也不顶开——但"执行了一条新指令"是更强的意图信号，
+// 那时他就是要看结果的，所以下面还要单独处理调教轮次变化。
+watch(
+  () => displayPassageLines.value.length,
+  (len, prev) => {
+    if (len > 0 && (prev || 0) === 0 && !userCollapsedManually.value) {
+      passageCollapsed.value = false;
+    }
+  },
+);
+
+// 2026-12-11（玩家报障，主修）：执行调教指令后正文必须出现。
+//
+// 调教每执行一条指令，宿主会推进 trainLineWatermark（新一轮的行从这里开始）。
+// 这就是"玩家刚点了一条指令、正等着看结果"的明确信号 —— 此时正文**必须显示**，
+// 无论之前是不是被自动收起或玩家收起了。否则玩家点了指令、屏幕毫无反应，
+// 会以为游戏卡死。
+watch(
+  () => props.shellState?.trainLineWatermark,
+  (v, old) => {
+    if (v === old || v === undefined || v === null) return;
+    // 新一轮：清掉收起态与手动标记，让正文按内容正常出现
+    passageCollapsed.value = false;
+    userCollapsedManually.value = false;
+    passageManualOpen.value = false;
+  },
+);
+
 // 离开调教/换场景时复位手动展开位，避免下次进来还硬撑开着。
 // 注意不能盯 hasPassageContent —— 那样玩家在空正文上点"正文"会立刻被复位，
 // 等于点了没反应。这里只在场景标识变化时清。
@@ -1582,7 +1628,6 @@ onBeforeUnmount(() => {
           <div class="modern-passage-wrap">
             <el-scrollbar
               ref="modernScrollbar"
-              height="100%"
               class="modern-passage-scroll"
               @mousedown.left="onPassageMouseDown($event)"
               @click.left="onPassageClick($event)"
@@ -2163,7 +2208,16 @@ body {
 }
 
 .modern-passage-scroll {
-  flex: 1;
+  // 2026-12-11（玩家报障：正文框没铺满，和"无底栏留白"是同类问题）
+  //
+  // 这个 el-scrollbar 原来写死 height="100%"。而它父级
+  // .modern-passage-wrap 是 flex 项（flex:1），高度由 flex 分配得来、
+  // **不是显式高度**，于是 height:100% 的百分比基准不可靠 ——
+  // el-scrollbar 只按内容撑开，正文框就短了一截、下方留白。
+  //
+  // 去掉 height="100%" 属性，改为让 el-scrollbar 自己当 flex 子项：
+  // flex: 1 + min-height: 0 会直接吃满父级分配的高度，不依赖百分比。
+  flex: 1 1 auto;
   min-height: 0;
   border-radius: 4px;
   background: linear-gradient(
@@ -2173,10 +2227,16 @@ body {
   );
   border: 1px solid rgba(207, 168, 107, 0.24);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48);
-  contain: layout style;
+  // 2026-12-11：去掉 contain: layout style。
+  // `contain: layout` 会让这个元素的高度计算与内容"隔离"，在 flex 链里
+  // 表现是——它不跟随父级分配的高度，只按内容撑开，于是正文框铺不满、
+  // 下面留一截空白。这个属性本意是优化渲染，但对这里只有副作用。
 
   :deep(.el-scrollbar__wrap) {
     overflow-anchor: none;
+    // el-scrollbar 的 wrap 在组件里默认 height:100%，同样依赖百分比。
+    // 父级现在是 flex 撑开的确定高度，这里再显式保底一次。
+    height: 100%;
   }
 }
 
