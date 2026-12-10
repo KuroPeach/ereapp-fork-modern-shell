@@ -2263,6 +2263,20 @@ body {
     height: auto;
     min-height: 0;
     line-height: 1.4;
+    /* 2026-12-10（玩家报障：按钮文字叠在一起、两个按钮重叠）：
+       Element Plus 的按钮默认 white-space: nowrap，容器变窄时
+       文字不会换行、直接溢出到相邻按钮上 —— 看起来就是"重叠"。
+       这里允许按钮内部正常换行，并给文字容器 min-width: 0
+       （flex/grid 子项默认 min-width: auto，不写就不肯收缩）。 */
+    max-width: 100%;
+    white-space: normal;
+    word-break: break-word;
+
+    > span {
+      display: block;
+      min-width: 0;
+      max-width: 100%;
+    }
   }
 
   :deep(.el-button:not(.is-link)) {
