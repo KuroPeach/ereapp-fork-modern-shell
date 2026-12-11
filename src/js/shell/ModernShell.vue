@@ -1826,9 +1826,14 @@ onMounted(() => {
 
 .scene-head {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 10px;
+  // 2026-12-11 修复：模板里有两个 .scene-head-row（第一行 状态栏·标题·功能键，
+  // 第二行 时间·快捷键），但这里没写方向 —— flex 默认 row，两行会被摆成
+  // 左右并排，看起来就是「标题在中间、按钮散成两列」。
+  // 必须显式 column 才是上下两行。
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 4px;
   padding-bottom: 8px;
   margin-bottom: 10px;
   border-bottom: 1px solid rgba(207, 168, 107, 0.28);
@@ -1839,8 +1844,12 @@ onMounted(() => {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  flex-wrap: wrap;
+  // 2026-12-11：标题组不折行，放不下就省略号（原来是 wrap，
+  // 两行头部后标题和按钮会互相挤，出现「≡ 状态栏」折成两行）
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
   min-width: 0;
+  overflow: hidden;
 
   h1 {
     margin: 0;
@@ -1850,12 +1859,22 @@ onMounted(() => {
     letter-spacing: 1.5px;
     color: #f6ead6;
     text-shadow: 0 2px 14px rgba(0, 0, 0, 0.92);
+    // 放不下用省略号，不要撑破头部
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 0 1 auto;
   }
 }
 
 .scene-sub {
+  // 2026-12-11：时间/副标题一行，放不下省略号（不折行，否则头部变高）
   font-size: calc(12.5px * var(--era-ui-scale, 1));
   color: #c8bdb6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
 }
 
 // ══════ 两行场景头样式（2026-12-11 移植自 2.3.13）══════
@@ -1878,46 +1897,6 @@ onMounted(() => {
 
 /* 组内永不折行；放不下就横向滚动 */
 .scene-title,
-.head-nav {
-  flex-wrap: nowrap;
-  min-width: 0;
-}
-
-.scene-title {
-  flex: 1 1 auto;
-  overflow: hidden;
-
-  h1 {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    flex: 0 1 auto;
-  }
-}
-
-.scene-sub {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex: 0 1 auto;
-  font-size: calc(12.5px * var(--era-ui-scale, 1));
-  color: #a99c93;
-}
-
-.head-nav {
-  flex: 0 1 auto;
-  gap: 5px;
-  justify-content: flex-end;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
 .head-nav .head-btn {
   flex: none;
   white-space: nowrap;
@@ -1967,10 +1946,24 @@ onMounted(() => {
 
 .head-nav {
   display: flex;
-  gap: 6px;
   align-items: center;
-  flex-wrap: wrap;
-  flex: none;
+  // 2026-12-11 修复：原来是 flex-wrap: wrap + flex:none。
+  // 两行头部改版后按钮变多，wrap 会把它们挤成多行、每行只有一两个，
+  // 视觉上就是「按钮散成一片」。改成 nowrap + 横向滚动：
+  // 一排排满，放不下就左右滑。
+  flex-wrap: nowrap;
+  gap: 5px;
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .head-btn {
