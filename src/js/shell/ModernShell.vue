@@ -1028,9 +1028,27 @@ const uiScale = computed(() =>
   Number((passageFontSize.value / 17).toFixed(4)),
 );
 
+// 2026-12-11 修「底部超出屏幕」：
+// CSS 的 100vh 在移动端包含地址栏/系统栏，100dvh 虽更准但部分
+// Android WebView 不支持，回退到 vh 仍然偏高，导致底部输入栏
+// 被切掉（圆角画不完）。
+// 这里改用 JS 读 visualViewport.height（真实可视高度）写死像素值，
+// 不依赖任何 vh 单位。
+const shellHeightPx = ref(0);
+
+function syncShellHeight() {
+  if (typeof window === 'undefined') return;
+  const vv = window.visualViewport;
+  const h = (vv && vv.height) || window.innerHeight || 0;
+  // 取整避免小数像素导致的 1px 溢出
+  shellHeightPx.value = Math.max(0, Math.floor(h));
+}
+
 const modernShellStyle = computed(() => ({
   '--era-ui-scale': String(uiScale.value),
   '--era-passage-font-size': `${passageFontSize.value}px`,
+  // 算不出来时留空，让 CSS 的 100vh 兜底
+  height: shellHeightPx.value > 0 ? `${shellHeightPx.value}px` : undefined,
 }));
 
 const passageStyle = computed(() => {
@@ -1330,6 +1348,10 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onWindowKeyDown);
+  // 2026-12-11：清理视口高度监听
+  window.removeEventListener('resize', syncShellHeight);
+  window.removeEventListener('orientationchange', syncShellHeight);
+  window.visualViewport?.removeEventListener?.('resize', syncShellHeight);
   stopClearTransitionHold();
   if (sceneRibbonTimer) {
     clearTimeout(sceneRibbonTimer);
@@ -1346,6 +1368,13 @@ onMounted(() => {
   // 折叠/展开切换会改变 innerHeight，据此决定正文是否允许收起
   updateViewportFlags();
   window.addEventListener('resize', updateViewportFlags);
+
+  // 2026-12-11：实时同步真实可视高度，修底部被切
+  syncShellHeight();
+  window.addEventListener('resize', syncShellHeight);
+  window.addEventListener('orientationchange', syncShellHeight);
+  // 地址栏收起/软键盘弹出都会改变 visualViewport，单独监听
+  window.visualViewport?.addEventListener?.('resize', syncShellHeight);
 });
 
 </script>
@@ -2174,12 +2203,14 @@ onMounted(() => {
   display: flex;
   flex-direction: row;
   // 2026-12-11 修「底部超出屏幕」：
-  // 移动端 100vh 包含地址栏/系统栏高度，实际可视区比 vh 小，
-  // 于是整块内容比屏幕高，底部输入栏被顶出画面。
-  // 用 dvh（dynamic viewport height）取真实可视高度，
-  // 后面再留一个 vh 作为老内核的兜底。
+  // 移动端 100vh 含地址栏/系统栏，100dvh 虽准但部分 WebView 不支持。
+  // 现在高度由 script 里的 syncShellHeight() 通过内联 style 写入真实
+  // 像素值（读 window.visualViewport.height）；下面两行只是兜底：
+  // 万一 JS 还没跑或读不到，至少有个高度不至于塌成 0。
   height: 100vh;
   height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
   width: 100%;
   max-width: 100%;
   min-width: 0;
