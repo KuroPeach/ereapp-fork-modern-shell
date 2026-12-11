@@ -1036,28 +1036,6 @@ const uiScale = computed(() =>
 // 不依赖任何 vh 单位。
 const shellHeightPx = ref(0);
 
-// ⚠️ 临时诊断（调教页留白排查，定位完删除）
-const diagText = ref('');
-function collectDiag() {
-  if (typeof document === 'undefined') return;
-  const q = (s) => document.querySelector(s);
-  const box = (el) => {
-    if (!el) return '-';
-    const r = el.getBoundingClientRect();
-    const cs = getComputedStyle(el);
-    const pt = cs.paddingTop, pb = cs.paddingBottom;
-    const mt = cs.marginTop, mb = cs.marginBottom;
-    return `${Math.round(r.height)}/p${pt},${pb}/m${mt},${mb}`;
-  };
-  const parts = [
-    `带:${box(q('.passage-stage-band'))}`,
-    `滚:${box(q('.modern-passage-scroll'))}`,
-    `卡:${box(q('.modern-passage-card'))}`,
-    `内容:${box(q('.era-main-content'))}`,
-    `指令:${box(q('.train-command-dock'))}`,
-  ];
-  diagText.value = parts.join(' ');
-}
 
 
 function syncShellHeight() {
@@ -1066,7 +1044,6 @@ function syncShellHeight() {
   const h = (vv && vv.height) || window.innerHeight || 0;
   // 取整避免小数像素导致的 1px 溢出
   shellHeightPx.value = Math.max(0, Math.floor(h));
-  setTimeout(collectDiag, 80);
 }
 
 const modernShellStyle = computed(() => ({
@@ -1510,7 +1487,6 @@ onMounted(() => {
           <!-- 第二行：时间日期（左）· 其它快捷按钮（右） -->
           <div class="scene-head-row is-secondary">
             <span v-if="sceneSub" class="scene-sub">{{ sceneSub }}</span>
-            <span v-if="diagText" class="diag-line">{{ diagText }}</span>
             <div class="head-nav is-secondary-nav">
               <span
                 class="font-size-group"
@@ -2366,19 +2342,6 @@ onMounted(() => {
     text-overflow: ellipsis;
     flex: 0 1 auto;
   }
-}
-
-// ⚠️ 临时诊断样式（定位完删除）
-.diag-line {
-  font-size: 10px;
-  color: #4ade80;
-  background: rgba(0, 0, 0, 0.75);
-  padding: 1px 5px;
-  border-radius: 3px;
-  white-space: normal;
-  word-break: break-all;
-  flex: 1 1 100%;
-  line-height: 1.25;
 }
 
 .scene-sub {
