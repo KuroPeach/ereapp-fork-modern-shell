@@ -92,6 +92,16 @@ onBeforeUnmount(() => {
   timers.clear();
 });
 
+/**
+ * 后端下发的快捷按钮列表。
+ * 2026-12-11 起不再写死，改为完全由 payload 驱动，
+ * 这样 page-ability-up 侧增删按钮（如 [500]/[600] 切换角色）界面自动跟随。
+ */
+const quickActions = computed(() => {
+  const list = props.ablup?.quickActions;
+  return Array.isArray(list) ? list : [];
+});
+
 function trigger(acc) {
   if (!props.inputEnabled) {
     return;
@@ -116,36 +126,24 @@ function trigger(acc) {
         </span>
       </div>
       <div class="ab-actions">
+        <!-- 2026-12-11：改为遍历后端下发的 quickActions。
+             原先这里写死了 888 / 90 / 999 三个按钮，导致后端新增的
+             [500] 上一位 / [600] 下一位根本没有渲染出口 ——
+             补丁改了 payload、界面却看不见按钮，就是因为这个。
+             现在按钮增删只改后端 payload 即可。 -->
         <button
-          type="button"
-          class="ab-btn is-primary maou-sheen-btn"
-          data-ablup-acc="888"
-          :disabled="!inputEnabled"
-          @click="trigger(888)"
-        >
-          <span class="acc">[888]</span>
-          一键自动加点
-        </button>
-        <button
-          v-if="ablup.hasAccelerator"
+          v-for="act in quickActions"
+          :key="`qa-${act.acc}`"
           type="button"
           class="ab-btn maou-sheen-btn"
-          data-ablup-acc="90"
+          :class="{ 'is-primary': act.accent === 'primary', 'is-exit': act.isExit }"
+          :data-ablup-acc="act.acc"
+          :title="act.title || ''"
           :disabled="!inputEnabled"
-          @click="trigger(90)"
+          @click="trigger(act.acc)"
         >
-          <span class="acc">[90]</span>
-          魔导洗脑 / 闭关特训
-        </button>
-        <button
-          type="button"
-          class="ab-btn is-exit maou-sheen-btn"
-          data-ablup-acc="999"
-          :disabled="!inputEnabled"
-          @click="trigger(999)"
-        >
-          <span class="acc">[999]</span>
-          返回
+          <span class="acc">[{{ act.acc }}]</span>
+          {{ act.label }}
         </button>
       </div>
     </div>
