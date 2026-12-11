@@ -2227,7 +2227,9 @@ onMounted(() => {
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  padding: 16px 26px 14px;
+  // 2026-12-11 玩家反馈：左右留白太大，手机寸土寸金。
+  // 26px → 10px（左右），16/14 → 8/6（上下）。
+  padding: 8px 10px 6px;
   box-sizing: border-box;
   overflow: hidden;
 }
@@ -2912,7 +2914,8 @@ onMounted(() => {
 }
 
 .modern-passage-card {
-  padding: 16px 22px 18px;
+  // 原 16px 22px 18px。手机端左右 22px 太奢侈，收到 10px。
+  padding: 10px 10px 12px;
 }
 
 .era-main-content {
@@ -3220,7 +3223,8 @@ onMounted(() => {
   }
 
   .modern-stage {
-    padding: 12px 16px;
+    // 窄屏（手机）再收紧：原 12px 16px
+    padding: 6px 8px 4px;
   }
 
   .passage-stage-band {
