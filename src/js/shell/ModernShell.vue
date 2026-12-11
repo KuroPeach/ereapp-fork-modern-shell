@@ -2508,8 +2508,11 @@ onMounted(() => {
 .passage-stage-band {
   // 2026-12-11 移植 maou.9：上游写的是 flex:1 + min-height:0，
   // min-height:0 会让它收缩到内容以下 —— 折叠屏上正文直接被压没。
-  // 正确写法：flex:1 1 auto 吃满剩余，min-height 60px*scale 只作兜底。
-  flex: 1 1 auto;
+  // 正确写法：吃满剩余 + min-height 60px*scale 只作兜底。
+  // ⚠️ flex-basis 必须用 0%，不能用 auto：
+  // auto 会让元素按内容高度撑大，列表页（能力提升选对象等）内容高时
+  // 它自己就超过父容器，底部那条横线被裁在屏幕外、圆角也画不完。
+  flex: 1 1 0%;
   min-height: calc(60px * var(--era-ui-scale, 1));
   max-height: none;
   overflow: hidden;
@@ -2944,7 +2947,8 @@ onMounted(() => {
   // 2026-12-11 移植 maou.9：上游仍是 flex:1 + min-height:0，
   // 且带 contain: layout style —— 这两样都会让元素在 flex 链里
   // 退化成「按内容撑开」，表现为正文框铺不满（2.3.12 查明的真凶）。
-  flex: 1 1 auto;
+  // flex-basis 用 0%：正文很长时不能按内容撑大，否则把父容器顶破。
+  flex: 1 1 0%;
   min-height: 0;
   border-radius: 4px;
   background: linear-gradient(
