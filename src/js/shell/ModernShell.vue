@@ -2173,7 +2173,13 @@ onMounted(() => {
   // 剩下的 flex:1 自己吃满。结构上根除这一类问题。
   display: flex;
   flex-direction: row;
+  // 2026-12-11 修「底部超出屏幕」：
+  // 移动端 100vh 包含地址栏/系统栏高度，实际可视区比 vh 小，
+  // 于是整块内容比屏幕高，底部输入栏被顶出画面。
+  // 用 dvh（dynamic viewport height）取真实可视高度，
+  // 后面再留一个 vh 作为老内核的兜底。
   height: 100vh;
+  height: 100dvh;
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -2229,7 +2235,8 @@ onMounted(() => {
   min-width: 0;
   // 2026-12-11 玩家反馈：左右留白太大，手机寸土寸金。
   // 26px → 10px（左右），16/14 → 8/6（上下）。
-  padding: 8px 10px 6px;
+  // 底部再补安全区，避免输入栏被系统手势条压住。
+  padding: 8px 10px calc(6px + env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
   overflow: hidden;
 }
