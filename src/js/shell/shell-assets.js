@@ -719,3 +719,50 @@ export function getStrategyIcon(keyOrAcc) {
   if (n === 710 || s.includes('灌顶')) return STRATEGY_ICONS.ascend;
   return '';
 }
+
+/**
+ * Resolve a game-relative visual asset path (e.g. `game/res/icons/item_16_mirror.png`)
+ * into a safe Electron `eeip://__game__/res/...` URL handled by background.js.
+ * Returns empty string for empty/unsafe paths so callers can gracefully degrade to text.
+ */
+export function resolveGameAssetUrl(assetPath) {
+  if (!assetPath || typeof assetPath !== 'string') return '';
+  const trimmed = assetPath.trim();
+  if (!trimmed) return '';
+  if (
+    /^(?:eeip:|https?:|data:|blob:|file:)/i.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  const normalized = trimmed
+    .replace(/\\/g, '/')
+    .replace(/^\.?\//, '');
+  if (!normalized || normalized.includes('..')) {
+    return '';
+  }
+  const rel = normalized.startsWith('game/')
+    ? normalized.slice(5)
+    : normalized;
+  if (!rel.startsWith('res/')) {
+    return '';
+  }
+  return `eeip://__game__/${rel}`;
+}
+
+export const CAMPAIGN_GAME_BANNERS = Object.freeze({
+  1: 'game/res/campaign/campaign_01_crimson_woods.jpg',
+  2: 'game/res/campaign/campaign_02_silverwing_abbey.jpg',
+  3: 'game/res/campaign/campaign_03_golden_sands.jpg',
+  4: 'game/res/campaign/campaign_04_starlight_tower.jpg',
+  5: 'game/res/campaign/campaign_05_ancient_tree.jpg',
+  6: 'game/res/campaign/campaign_06_siren_coral.jpg',
+  7: 'game/res/campaign/campaign_07_ravencroft_keep.jpg',
+  8: 'game/res/campaign/campaign_08_dragonspine_fort.jpg',
+  9: 'game/res/campaign/campaign_09_celestial_citadel.jpg',
+  10: 'game/res/campaign/campaign_10_astral_valhalla.jpg',
+});
+
+export function getCampaignGameBannerUrl(stage) {
+  const rel = CAMPAIGN_GAME_BANNERS[Number(stage)];
+  return rel ? resolveGameAssetUrl(rel) : '';
+}

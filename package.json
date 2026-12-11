@@ -50,5 +50,5 @@
     "prepare": "husky",
     "start": "vite"
   },
-  "version": "2.3.13"
+  "version": "2.4.0"
 }

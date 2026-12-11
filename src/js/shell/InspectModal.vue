@@ -5,6 +5,7 @@ import {
   getFacilityIcon,
   getMaterialIcon,
   getTreasuryIcon,
+  resolveGameAssetUrl,
 } from '@/js/shell/shell-assets';
 
 // eslint-disable-next-line no-undef
@@ -39,6 +40,9 @@ const acceleratorSet = computed(
 const dossierPanel = computed(() => props.panels?.['dungeon-dossier'] || null);
 const dossier = computed(() => dossierPanel.value?.data || {});
 const overview = computed(() => dossier.value.overview || {});
+const troopRaces = computed(() =>
+  Array.isArray(dossier.value.troopRaces) ? dossier.value.troopRaces : [],
+);
 const traps = computed(() => dossier.value.traps || []);
 const daily = computed(() => dossier.value.daily || {});
 
@@ -47,12 +51,30 @@ const treasuryPanel = computed(
 );
 const treasury = computed(() => treasuryPanel.value?.data || {});
 
-const dossierTabs = [
-  { id: 'overview', label: '地城概况' },
-  { id: 'traps', label: '持有陷阱' },
-  { id: 'daily', label: '地城日常' },
-  { id: 'actions', label: '迷宫管理' },
-];
+const brokenAssets = ref(new Set());
+function markBroken(url) {
+  if (!url) return;
+  const next = new Set(brokenAssets.value);
+  next.add(url);
+  brokenAssets.value = next;
+}
+function getSafeUrl(path) {
+  const url = resolveGameAssetUrl(path);
+  return url && !brokenAssets.value.has(url) ? url : '';
+}
+
+const dossierTabs = computed(() => {
+  const base = [{ id: 'overview', label: '地城概况' }];
+  if (troopRaces.value.length > 0) {
+    base.push({ id: 'troops', label: '实兵兵营' });
+  }
+  base.push(
+    { id: 'traps', label: '持有陷阱' },
+    { id: 'daily', label: '地城日常' },
+    { id: 'actions', label: '迷宫管理' },
+  );
+  return base;
+});
 
 const prestigeBarPct = computed(() => {
   const val = Math.max(0, Number(daily.value.prestige || 0));
@@ -91,7 +113,14 @@ function jump(acc) {
     <div class="inspect-card">
       <template v-if="modalId === 'dungeon-dossier'">
         <header class="inspect-head">
-          <div>
+          <div class="inspect-title-row">
+            <img
+              v-if="getSafeUrl(dossier.legionCrest)"
+              :src="getSafeUrl(dossier.legionCrest)"
+              alt=""
+              class="inspect-crest-icon"
+              @error="markBroken(getSafeUrl(dossier.legionCrest))"
+            />
             <h3>
               {{ dossierPanel?.title || '地下城卷宗' }}
             </h3>
@@ -213,6 +242,44 @@ function jump(acc) {
             </div>
           </div>
 
+          <div v-else-if="activeTab === 'troops'" class="tab-pane" data-dossier-troops>
+            <p class="tab-hint">
+              地下城兵营实兵种族分布（驻守迎击与魔物祭坛献祭兵种）：
+            </p>
+            <div v-if="troopRaces.length > 0" class="troop-race-grid">
+              <div
+                v-for="race in troopRaces"
+                :key="`dr-${race.id}`"
+                class="troop-race-card"
+                :class="{ 'is-empty': !(race.count > 0) }"
+              >
+                <div v-if="getSafeUrl(race.image)" class="troop-race-art">
+                  <img
+                    :src="getSafeUrl(race.image)"
+                    :alt="race.name"
+                    class="troop-race-img"
+                    @error="markBroken(getSafeUrl(race.image))"
+                  />
+                </div>
+                <div class="troop-race-info">
+                  <div class="troop-race-head">
+                    <span class="troop-race-name">{{ race.name }}</span>
+                    <b class="troop-race-cnt">{{ race.count || 0 }} 只</b>
+                  </div>
+                  <div v-if="race.activeTroops?.length" class="troop-race-sub">
+                    {{
+                      race.activeTroops
+                        .map((t) => `${t.name}×${t.count}`)
+                        .join(' / ')
+                    }}
+                  </div>
+                  <div v-else class="troop-race-sub is-none">暂无驻军</div>
+                </div>
+              </div>
+            </div>
+            <div v-else class="empty-note">暂无兵营种族数据。</div>
+          </div>
+
           <div v-else-if="activeTab === 'traps'" class="tab-pane">
             <p class="tab-hint">当前迷宫库房已部署/持有的陷阱明细：</p>
             <div v-if="traps.length > 0" class="chip-grid">
@@ -316,11 +383,11 @@ function jump(acc) {
         <div class="inspect-body">
           <div class="treasury-hero">
             <div class="hero-stat">
-              <span class="stat-label is-with-icon"><img v-if="getTreasuryIcon('essence')" :src="getTreasuryIcon('essence')" alt="" class="treasury-stat-icon" /><span>淫魔精粹</span></span>
+              <span class="stat-label is-with-icon"><img v-if="getSafeUrl(treasury.essenceIcon) || getTreasuryIcon('essence')" :src="getSafeUrl(treasury.essenceIcon) || getTreasuryIcon('essence')" alt="" class="treasury-stat-icon" @error="markBroken(getSafeUrl(treasury.essenceIcon))" /><span>淫魔精粹</span></span>
               <b class="stat-val">{{ treasury.essence ?? 0 }} 份</b>
             </div>
             <div class="hero-stat">
-              <span class="stat-label is-with-icon"><img v-if="getTreasuryIcon('intel')" :src="getTreasuryIcon('intel')" alt="" class="treasury-stat-icon" /><span>敌情弱点密函</span></span>
+              <span class="stat-label is-with-icon"><img v-if="getSafeUrl(treasury.intelIcon) || getTreasuryIcon('intel')" :src="getSafeUrl(treasury.intelIcon) || getTreasuryIcon('intel')" alt="" class="treasury-stat-icon" @error="markBroken(getSafeUrl(treasury.intelIcon))" /><span>敌情弱点密函</span></span>
               <b class="stat-val">{{ treasury.intelCount ?? 0 }} 份</b>
             </div>
             <div class="hero-stat">
@@ -370,7 +437,16 @@ function jump(acc) {
                 :key="`tr-${it.id}`"
                 class="item-chip"
               >
-                <span class="chip-name">{{ it.name }}</span>
+                <span class="chip-name is-mat">
+                  <img
+                    v-if="getSafeUrl(it.icon)"
+                    :src="getSafeUrl(it.icon)"
+                    alt=""
+                    class="mat-icon"
+                    @error="markBroken(getSafeUrl(it.icon))"
+                  />
+                  <span>{{ it.name }}</span>
+                </span>
                 <b class="chip-cnt">×{{ it.count }}</b>
               </div>
             </div>
@@ -385,7 +461,16 @@ function jump(acc) {
                 :key="`rg-${rg.id}`"
                 class="item-chip"
               >
-                <span class="chip-name">{{ rg.name }}</span>
+                <span class="chip-name is-mat">
+                  <img
+                    v-if="getSafeUrl(rg.icon)"
+                    :src="getSafeUrl(rg.icon)"
+                    alt=""
+                    class="mat-icon"
+                    @error="markBroken(getSafeUrl(rg.icon))"
+                  />
+                  <span>{{ rg.name }}</span>
+                </span>
                 <b class="chip-cnt">×{{ rg.count }}</b>
               </div>
             </div>
@@ -838,5 +923,95 @@ function jump(acc) {
   object-fit: cover;
   flex: none;
   pointer-events: none;
+}
+
+.inspect-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.inspect-crest-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  object-fit: cover;
+  border: 1px solid rgba(207, 168, 107, 0.48);
+  flex: none;
+}
+
+.troop-race-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 9px;
+}
+
+.troop-race-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 5px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(207, 168, 107, 0.28);
+
+  &.is-empty {
+    opacity: 0.56;
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.troop-race-art {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #0d0a12;
+}
+
+.troop-race-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.troop-race-info {
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.troop-race-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: calc(12px * var(--era-ui-scale, 1));
+}
+
+.troop-race-name {
+  font-weight: 700;
+  color: #f4e6d2;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.troop-race-cnt {
+  font-family: Consolas, monospace;
+  color: #f1d399;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.troop-race-sub {
+  font-size: calc(10.5px * var(--era-ui-scale, 1));
+  color: #b4a9a2;
+  line-height: 1.35;
+
+  &.is-none {
+    color: #7d736e;
+  }
 }
 </style>

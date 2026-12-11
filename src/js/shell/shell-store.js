@@ -72,6 +72,7 @@ export const shellState = reactive({
   activeTrainTab: 'all',
   expeditionStage: 0,
   expeditionTitle: '',
+  expeditionBanner: '',
   activeModal: null,
   toasts: [],
   backlog: [],
@@ -239,8 +240,9 @@ export function dispatchUiIntent(intent, meta = {}) {
       }
       if (payload?.mode !== 'train') {
         shellState.activeTrainTab = 'all';
-  shellState.expeditionStage = 0;
-  shellState.expeditionTitle = '';
+        shellState.expeditionStage = 0;
+        shellState.expeditionTitle = '';
+        shellState.expeditionBanner = '';
         shellState.lastTrainRoundLines = [];
         shellState.trainSoftClear = false;
       }
@@ -256,6 +258,7 @@ export function dispatchUiIntent(intent, meta = {}) {
           Math.min(10, Number(payload.stage || 0)),
         );
         shellState.expeditionTitle = String(payload.title || '');
+        shellState.expeditionBanner = String(payload.bannerImage || '');
       }
       break;
     case 'choices':
@@ -286,6 +289,7 @@ export function dispatchUiIntent(intent, meta = {}) {
           payload.dungeon ||
           payload.innerSanctum ||
           payload.infrastructure ||
+          payload.ledger ||
           payload.title)
       ) {
         shellState.subpageLineWatermark = Number(meta.totalLines || 0) + 1;

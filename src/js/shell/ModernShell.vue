@@ -11,8 +11,8 @@ import {
 import { Line } from 'vue-chartjs';
 
 import PrintBlock from '@/js/components/print-block.vue';
-import AblupStage from '@/js/shell/AblupStage.vue';
 import TipLayer from '@/js/shell/TipLayer.vue';
+import AblupStage from '@/js/shell/AblupStage.vue';
 import AtelierStage from '@/js/shell/AtelierStage.vue';
 import LaboStage from '@/js/shell/LaboStage.vue';
 import BacklogDrawer from '@/js/shell/BacklogDrawer.vue';
@@ -29,6 +29,7 @@ import ShopStage from '@/js/shell/ShopStage.vue';
 import DungeonStage from '@/js/shell/DungeonStage.vue';
 import InnerSanctumStage from '@/js/shell/InnerSanctumStage.vue';
 import InfrastructureStage from '@/js/shell/InfrastructureStage.vue';
+import LedgerStage from '@/js/shell/LedgerStage.vue';
 import SovereignTalentStage from '@/js/shell/SovereignTalentStage.vue';
 import TitleStage from '@/js/shell/TitleStage.vue';
 import AchievementStage from '@/js/shell/AchievementStage.vue';
@@ -49,7 +50,9 @@ import {
 } from '@/js/shell/shell-store';
 import BannerParticles from '@/js/shell/BannerParticles.vue';
 import {
+  getCampaignGameBannerUrl,
   getExpeditionBanner,
+  resolveGameAssetUrl,
   stripShellEmojiPreserveLayout,
 } from '@/js/shell/shell-assets';
 import '@/js/shell/shell-motion.scss';
@@ -65,6 +68,7 @@ const props = defineProps({
   backStyle: { type: Object, default: () => ({}) },
   buttonValCount: { type: Number, default: 0 },
   defaultSetting: { type: Object, default: () => ({}) },
+  dialogOpen: { type: Boolean, default: false },
   gameBase: { type: Object, default: () => ({}) },
   gameConfig: { type: Object, default: () => ({}) },
   getLineKeyRoot: { type: Function, required: true },
@@ -84,8 +88,6 @@ const emit = defineEmits([
   'update:input-val',
   'open-config',
   'open-copyright',
-  'fast-forward',
-  'go-home',
 ]);
 
 const modernScrollbar = useTemplateRef('modernScrollbar');
@@ -148,6 +150,57 @@ const trainStatusData = computed(() =>
     : null,
 );
 
+const activeTrainPlays = computed(() => {
+  const list = trainStatusData.value?.activePlays;
+  return Array.isArray(list) ? list : [];
+});
+
+const activeTrainPlayKeys = computed(
+  () => new Set(activeTrainPlays.value.map((p) => String(p?.key || ''))),
+);
+
+const activeTrainEquips = computed(() => {
+  const list = trainStatusData.value?.activeEquips;
+  return Array.isArray(list) ? list : [];
+});
+
+const hasTentacleFx = computed(() => activeTrainPlayKeys.value.has('tentacle'));
+const hasMirrorFx = computed(() => activeTrainPlayKeys.value.has('mirror'));
+const hasCrystalFx = computed(() => activeTrainPlayKeys.value.has('crystal'));
+const hasApronFx = computed(() => activeTrainPlayKeys.value.has('apron'));
+
+const tentacleOverlaySrc = computed(() => {
+  const play = activeTrainPlays.value.find((p) => p?.key === 'tentacle');
+  return resolveGameAssetUrl(
+    play?.overlay || 'game/res/overlay/overlay_tentacle.png',
+  );
+});
+
+const mirrorReflectionStyle = computed(() => {
+  const bg = normalizedBackStyle.value?.backgroundImage;
+  if (!bg) return null;
+  return { backgroundImage: bg };
+});
+
+const brokenAssetUrls = ref(new Set());
+function markAssetBroken(url) {
+  if (!url) return;
+  const next = new Set(brokenAssetUrls.value);
+  next.add(url);
+  brokenAssetUrls.value = next;
+}
+function isAssetVisible(url) {
+  return Boolean(url) && !brokenAssetUrls.value.has(url);
+}
+
+const expeditionBannerSrc = computed(() => {
+  const explicit = resolveGameAssetUrl(props.shellState?.expeditionBanner);
+  if (isAssetVisible(explicit)) return explicit;
+  const stageUrl = getCampaignGameBannerUrl(props.shellState?.expeditionStage);
+  if (isAssetVisible(stageUrl)) return stageUrl;
+  return getExpeditionBanner(props.shellState?.expeditionStage);
+});
+
 const panelList = computed(() =>
   Object.values(props.shellState?.panels || {}).filter(
     (panel) =>
@@ -156,10 +209,7 @@ const panelList = computed(() =>
 );
 
 const hasRightPanel = computed(
-  () =>
-    props.shellState?.scene?.mode === 'train' ||
-    Boolean(props.shellState?.panels?.['train-status']?.data) ||
-    panelList.value.length > 0,
+  () => props.shellState?.scene?.mode === 'train' || panelList.value.length > 0,
 );
 
 function hasMeaningfulLinesFrom(lines, startIndex = 0) {
@@ -173,34 +223,6 @@ function hasMeaningfulLinesFrom(lines, startIndex = 0) {
       line.type !== lineType.empty &&
       line.type !== lineType.lineUp
     ) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * 正文里是否含**可点选的按钮/选项**（递归进多列布局）。
- *
- * 用途（2026-12-10 玩家要求）：折叠态正文默认收起以省空间，但像
- * 「穿脱衣服」这类操作会在正文里弹出选择项（[1] 紧身护甲 / [4] 内裤）。
- * 那种情况下必须自动把正文展开，否则玩家看不到选项、也点不了。
- *
- * 注意：这个判定算的是**选择项的存在**，不是「有文字」——普通叙述
- * 不该把正文顶出来，只有真的需要玩家做选择时才展开。
- */
-function hasActionableButtons(lines) {
-  if (!Array.isArray(lines)) return false;
-  for (const line of lines) {
-    if (!line || line.show === false || line.__uiOnly) continue;
-    if (
-      line.type === lineType.button &&
-      !line.disabled &&
-      line.accelerator !== undefined
-    ) {
-      return true;
-    }
-    if (Array.isArray(line.columns) && hasActionableButtons(line.columns)) {
       return true;
     }
   }
@@ -347,6 +369,8 @@ const isInfrastructureActive = computed(() =>
   isSubpageChoiceActive('infrastructure'),
 );
 
+const isLedgerActive = computed(() => isSubpageChoiceActive('ledger'));
+
 const isTitleActive = computed(() => isSubpageChoiceActive('title'));
 
 const isCustomStageActive = computed(
@@ -369,6 +393,7 @@ const isCustomStageActive = computed(
     isDungeonActive.value ||
     isInnerSanctumActive.value ||
     isInfrastructureActive.value ||
+    isLedgerActive.value ||
     isTitleActive.value,
 );
 
@@ -414,6 +439,27 @@ const visibleLines = computed(() => {
   }
   return props.lines;
 });
+
+// 正文里是否有可点选按钮（穿脱衣服弹出的 [1]/[4]/[100]）
+function hasActionableButtons(lines) {
+  if (!Array.isArray(lines)) return false;
+  for (const line of lines) {
+    if (!line || line.show === false || line.__uiOnly) continue;
+    if (
+      line.type === lineType.button &&
+      !line.disabled &&
+      line.accelerator !== undefined
+    ) {
+      return true;
+    }
+    if (Array.isArray(line.columns) && hasActionableButtons(line.columns)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+
 
 watch(
   [
@@ -550,79 +596,8 @@ const displayPassageLines = computed(() => {
   return list.map(sanitizeModernLine);
 });
 
-function triggerPassagePage(acc, disabled = false) {
-  if (!props.inputParam?.key || disabled || acc === null || acc === undefined) {
-    return;
-  }
-  emit('value-return', Number(acc));
-}
+// ══════ 本地移植：折叠屏布局核心逻辑（2026-12-11 并入 maou.9）══════
 
-const hasDungeonPanel = computed(() =>
-  Boolean(props.shellState?.panels?.['dungeon-dossier']),
-);
-
-const sceneTitle = computed(() =>
-  clearTransitionHold.value
-    ? heldSceneTitle.value
-    : props.shellState?.scene?.title || props.gameBase?.title || '魔王 Redux',
-);
-
-const sceneSub = computed(() => {
-  if (clearTransitionHold.value) {
-    return heldSceneSub.value;
-  }
-  if (props.shellState?.scene?.subtitle) {
-    return props.shellState.scene.subtitle;
-  }
-  const n = (props.shellState?.backlog?.length || 0) + 1;
-  return `第 ${n} 幕`;
-});
-
-const normalizedBackStyle = computed(() => {
-  const hasImg = Boolean(props.backStyle?.backgroundImage);
-  const rawOpacity = Number(props.backStyle?.opacity);
-  return {
-    ...props.backStyle,
-    backgroundPositionX: hasImg
-      ? 'center'
-      : props.backStyle?.backgroundPositionX,
-    backgroundPositionY: hasImg
-      ? 'center'
-      : props.backStyle?.backgroundPositionY,
-    backgroundSize: hasImg ? 'cover' : props.backStyle?.backgroundSize,
-    opacity: hasImg
-      ? Math.min(
-          0.92,
-          Math.max(Number.isFinite(rawOpacity) ? rawOpacity : 0, 0.78),
-        )
-      : props.backStyle?.opacity,
-    height: '100vh',
-    width: '100vw',
-    marginLeft: '0px',
-    marginTop: '0px',
-    position: 'fixed',
-    inset: 0,
-    zIndex: 1,
-  };
-});
-
-const passageFontSize = computed(() => {
-  const n = Number(props.shellState?.prefs?.passageFontSize);
-  return Number.isFinite(n) && n >= 14 && n <= 24 ? n : 17;
-});
-
-// 2026-12-10（玩家要求）：命令行输入框默认收起，腾出纵向空间给正文与按钮。
-// 点头部「输入栏」按钮唤出；唤出后自动聚焦。
-//
-// 2026-12-10（玩家要求）：命令行输入框默认收起，点头部「输入栏」唤出。
-//
-// ⚠️ 关键：用 `inputParam.show` 而不是 `inputParam.key` 判断「引擎是否
-// 真的在等键盘输入」。
-//   - `key` 只代表「本轮允许输入」，几乎恒为真 → 用它判定会让输入框永远显示
-//     （我第一版就是这个错，玩家实测「输入框还在」）。
-//   - `show` 是宿主在 showInput() 里按 data.config 算出来的，只有真的需要
-//     手动敲字时才为真（engine 的 input-controller 第 144 行附近）。
-// 用 show 判定：引擎要玩家敲编号时自动露出（不会卡死），其余时候可收。
 const cmdDockOpen = ref(false);
 
 // 玩家手动关闭的时刻记一个"轮次"：只抑制**当次**的自动弹出，
@@ -786,197 +761,7 @@ watch(
   },
 );
 
-const uiScale = computed(() =>
-  Number((passageFontSize.value / 17).toFixed(4)),
-);
 
-const modernShellStyle = computed(() => ({
-  '--era-ui-scale': String(uiScale.value),
-  '--era-passage-font-size': `${passageFontSize.value}px`,
-}));
-
-const passageStyle = computed(() => {
-  const lh = Number(props.shellState?.prefs?.lineHeight);
-  return {
-    fontSize: `${passageFontSize.value}px`,
-    '--el-font-size-base': `${passageFontSize.value}px`,
-    lineHeight:
-      Number.isFinite(lh) && lh >= 1.3 && lh <= 2.4 ? String(lh) : '1.75',
-  };
-});
-
-function adjustPassageFont(delta) {
-  const next = Math.max(14, Math.min(24, passageFontSize.value + delta));
-  updateShellPrefs({ passageFontSize: next });
-}
-
-const MOTION_LABELS = Object.freeze({
-  full: '完整',
-  reduced: '精简',
-  off: '关闭',
-});
-
-const motionLevel = computed(() => {
-  const lv = props.shellState?.prefs?.motionLevel;
-  return lv === 'reduced' || lv === 'off' ? lv : 'full';
-});
-
-const motionLevelLabel = computed(
-  () => MOTION_LABELS[motionLevel.value] || '完整',
-);
-
-function onCycleMotionLevel() {
-  cycleMotionLevel();
-}
-
-const sceneRibbonKey = ref(0);
-const showSceneRibbon = ref(false);
-let sceneRibbonTimer = null;
-
-watch(
-  () => [props.shellState?.scene?.mode, props.shellState?.scene?.title],
-  ([mode, title], [prevMode, prevTitle]) => {
-    if (motionLevel.value === 'off') return;
-    if (
-      (mode === 'battle' || mode === 'story') &&
-      (mode !== prevMode || title !== prevTitle)
-    ) {
-      if (sceneRibbonTimer) clearTimeout(sceneRibbonTimer);
-      sceneRibbonKey.value += 1;
-      showSceneRibbon.value = true;
-      sceneRibbonTimer = setTimeout(() => {
-        sceneRibbonTimer = null;
-        showSceneRibbon.value = false;
-      }, 540);
-    }
-  },
-);
-
-const commandPlaceholder = computed(() => {
-  if (effectiveAny.value) {
-    return '点击正文 / 滚轮向下 / 按任意键 / 长按右键继续……';
-  }
-  if (props.inputParam?.key) {
-    return '输入指令编号回车执行';
-  }
-  return '等待响应……';
-});
-
-function openInspectModal(id) {
-  openModal(id);
-}
-
-function onModalJump(acc) {
-  closeOverlaysAndRefocus();
-  emit('value-return', Number(acc));
-}
-
-const WHEEL_ADVANCE_COOLDOWN_MS = 140;
-const DRAG_SELECT_THRESHOLD_PX = 5;
-let lastWheelAdvanceAt = 0;
-let passagePointerDown = null;
-
-function hasActiveOverlay() {
-  return Boolean(
-    props.shellState?.backlogOpen ||
-      props.shellState?.leftDrawerOpen ||
-      props.shellState?.rightDrawerOpen ||
-      props.shellState?.activeModal,
-  );
-}
-
-function isPassageAtBottom() {
-  const wrap = modernScrollbar.value?.wrapRef;
-  if (!wrap) {
-    return true;
-  }
-  return wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 2;
-}
-
-function onPassageWheel(event) {
-  if (hasActiveOverlay()) {
-    return;
-  }
-  if (!props.inputParam?.key || !props.inputParam?.any) {
-    return;
-  }
-  if (!event || !(event.deltaY > 0)) {
-    return;
-  }
-  if (!isPassageAtBottom()) {
-    return;
-  }
-  event.preventDefault();
-  const now = Date.now();
-  if (now - lastWheelAdvanceAt < WHEEL_ADVANCE_COOLDOWN_MS) {
-    return;
-  }
-  lastWheelAdvanceAt = now;
-  emit('input-submit');
-}
-
-function onPassageMouseDown(event) {
-  if (!event || event.button !== 0 || hasActiveOverlay()) {
-    passagePointerDown = null;
-    return;
-  }
-  if (props.inputParam?.any || !props.inputParam?.key) {
-    // Prevent Chromium native double/triple-click selection when rapidly clicking to advance
-    if (event.detail >= 2) {
-      event.preventDefault();
-    }
-  }
-  passagePointerDown = {
-    x: event.clientX ?? 0,
-    y: event.clientY ?? 0,
-  };
-}
-
-function onPassageClick(event) {
-  if (suppressNextClick) {
-    suppressNextClick = false;
-    passagePointerDown = null;
-    return;
-  }
-  if (hasActiveOverlay()) {
-    passagePointerDown = null;
-    return;
-  }
-  const down = passagePointerDown;
-  passagePointerDown = null;
-
-  if (down && event) {
-    const dx = (event.clientX ?? down.x) - down.x;
-    const dy = (event.clientY ?? down.y) - down.y;
-    if (Math.hypot(dx, dy) >= DRAG_SELECT_THRESHOLD_PX) {
-      return;
-    }
-    if (
-      typeof window !== 'undefined' &&
-      window.getSelection &&
-      String(window.getSelection()).length > 0
-    ) {
-      window.getSelection()?.removeAllRanges?.();
-    }
-    emit('input-submit');
-    return;
-  }
-
-  if (typeof window !== 'undefined' && window.getSelection) {
-    const sel = window.getSelection();
-    if (sel && String(sel).length > 0) {
-      return;
-    }
-  }
-  emit('input-submit');
-}
-
-// -----------------------
-// 触屏快进：手机没有鼠标右键，提供三种等价入口
-//   ① 头部「快进」按钮按住不放
-//   ② 正文区域长按（400ms 后开始连推，松手停）
-//   ③ 正文区域双击（切换持续连推，再点一下停）
-// -----------------------
 let ffDelayTimer;
 let ffTickTimer;
 const ffContinuous = ref(false);
@@ -1141,61 +926,6 @@ function onCmdInputFocus(event) {
   }
 }
 
-function closeOverlaysAndRefocus() {
-  closeDrawers();
-  // 安卓 WebView 里 focus 输入框会直接弹出软键盘。
-  // 关闭抽屉/弹窗只是「收起遮罩」，不该顺带把键盘叫出来，
-  // 否则用户一关抽屉就莫名弹出输入法。
-  nextTick(() => {
-    if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '')) {
-      return;
-    }
-    modernInput.value?.focus();
-  });
-}
-
-function onWindowKeyDown(event) {
-  const hasOverlay =
-    props.shellState?.backlogOpen ||
-    props.shellState?.leftDrawerOpen ||
-    props.shellState?.rightDrawerOpen ||
-    props.shellState?.activeModal;
-  if (event.key === 'Escape' && hasOverlay) {
-    event.preventDefault();
-    event.stopPropagation();
-    closeOverlaysAndRefocus();
-    return;
-  }
-  if (
-    !hasOverlay &&
-    passagePaging.value.active &&
-    props.inputParam?.key &&
-    !props.inputParam?.any &&
-    !event.altKey &&
-    !event.ctrlKey &&
-    !event.metaKey
-  ) {
-    const tag = document.activeElement?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-      return;
-    }
-    if (
-      event.key === 'ArrowLeft' &&
-      passagePaging.value.canPrev &&
-      passagePaging.value.prevAcc !== null
-    ) {
-      event.preventDefault();
-      triggerPassagePage(passagePaging.value.prevAcc, false);
-    } else if (
-      event.key === 'ArrowRight' &&
-      passagePaging.value.canNext &&
-      passagePaging.value.nextAcc !== null
-    ) {
-      event.preventDefault();
-      triggerPassagePage(passagePaging.value.nextAcc, false);
-    }
-  }
-}
 
 /** 触屏提示层：安卓没有鼠标悬停，统一用长按看 title 说明 */
 const tipLayerRef = ref(null);
@@ -1209,15 +939,6 @@ onMounted(() => {
   window.addEventListener('resize', updateViewportFlags);
 });
 
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onWindowKeyDown);
-  window.removeEventListener('resize', updateViewportFlags);
-  stopClearTransitionHold();
-  if (sceneRibbonTimer) {
-    clearTimeout(sceneRibbonTimer);
-    sceneRibbonTimer = null;
-  }
-});
 </script>
 
 <template>
@@ -1539,6 +1260,13 @@ onBeforeUnmount(() => {
           @trigger-action="emit('value-return', Number($event))"
         />
 
+        <LedgerStage
+          v-else-if="isLedgerActive"
+          :ledger="shellState.choices.ledger"
+          :input-enabled="Boolean(inputParam.key)"
+          @trigger-action="emit('value-return', Number($event))"
+        />
+
         <TitleStage
           v-else-if="isTitleActive"
           :title-data="shellState.choices.title"
@@ -1552,6 +1280,12 @@ onBeforeUnmount(() => {
           :battle="battleHudData"
           :motion-level="motionLevel"
           :expedition-stage="Number(shellState.expeditionStage || 0)"
+          :can-skip="
+            Boolean(
+              inputParam.key && inputParam.any && !battleHudData.isFinal,
+            )
+          "
+          @skip-battle="emit('value-return', '__FAST_FORWARD__')"
         />
         <section
           v-else-if="
@@ -1564,9 +1298,10 @@ onBeforeUnmount(() => {
           class="expedition-stage-banner"
         >
           <img
-            :src="getExpeditionBanner(shellState.expeditionStage)"
+            :src="expeditionBannerSrc"
             alt=""
             class="expedition-banner-img"
+            @error="markAssetBroken(expeditionBannerSrc)"
           />
           <div class="expedition-banner-scrim" />
           <BannerParticles
@@ -1592,7 +1327,7 @@ onBeforeUnmount(() => {
         />
 
         <div
-          v-if="!isCustomStageActive && shouldShowPassage"
+          v-if="!isCustomStageActive"
           class="passage-stage-band"
           :class="{
             'has-edge-paging': passagePaging.active,
@@ -1625,18 +1360,159 @@ onBeforeUnmount(() => {
               passagePaging.prevAcc
             }}</span>
           </button>
-          <div class="modern-passage-wrap">
+          <div
+            class="modern-passage-wrap"
+            :class="{
+              'has-play-mirror': hasMirrorFx,
+              'has-play-crystal': hasCrystalFx,
+              'has-play-apron': hasApronFx,
+              'has-play-tentacle': hasTentacleFx,
+            }"
+          >
+            <div
+              v-if="
+                hasTentacleFx || hasMirrorFx || hasCrystalFx || hasApronFx
+              "
+              data-train-play-fx-layer
+              class="train-play-fx-layer"
+              aria-hidden="true"
+            >
+              <div
+                v-if="hasMirrorFx"
+                data-play-fx="mirror"
+                class="play-fx-mirror"
+              >
+                <div
+                  v-if="mirrorReflectionStyle"
+                  class="play-fx-mirror-reflect"
+                  :style="mirrorReflectionStyle"
+                />
+                <div class="play-fx-mirror-glint" />
+              </div>
+
+              <div
+                v-if="hasApronFx"
+                data-play-fx="apron"
+                class="play-fx-apron"
+              />
+
+              <div
+                v-if="hasCrystalFx"
+                data-play-fx="crystal"
+                class="play-fx-crystal"
+              >
+                <div class="play-fx-crystal-ripple is-r1" />
+                <div class="play-fx-crystal-ripple is-r2" />
+                <div class="play-fx-crystal-seal">
+                  <svg
+                    viewBox="0 0 36 36"
+                    class="crystal-hexagram"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      cx="18"
+                      cy="18"
+                      r="15.5"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-opacity="0.72"
+                    />
+                    <polygon
+                      points="18,4 30,25 6,25"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                    />
+                    <polygon
+                      points="18,32 30,11 6,11"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                    />
+                  </svg>
+                  <span class="crystal-seal-text">魔导水晶映录中</span>
+                </div>
+              </div>
+
+              <img
+                v-if="hasTentacleFx && isAssetVisible(tentacleOverlaySrc)"
+                :src="tentacleOverlaySrc"
+                alt=""
+                data-play-fx="tentacle"
+                class="play-fx-tentacle"
+                @error="markAssetBroken(tentacleOverlaySrc)"
+              />
+            </div>
+
+            <div
+              v-if="activeTrainPlays.length > 0 || activeTrainEquips.length > 0"
+              class="train-play-hud-stack"
+              :class="{ 'is-below-crystal-seal': hasCrystalFx }"
+            >
+              <div
+                v-if="activeTrainPlays.length > 0"
+                data-train-play-badges
+                class="train-play-badges"
+              >
+                <div
+                  v-for="play in activeTrainPlays"
+                  :key="`play-badge-${play.id}-${play.key}`"
+                  class="play-badge-pill"
+                  :data-play-badge="play.key"
+                >
+                  <img
+                    v-if="isAssetVisible(resolveGameAssetUrl(play.icon))"
+                    :src="resolveGameAssetUrl(play.icon)"
+                    alt=""
+                    class="play-badge-icon"
+                    @error="markAssetBroken(resolveGameAssetUrl(play.icon))"
+                  />
+                  <div class="play-badge-copy">
+                    <span class="play-badge-name">{{ play.name }}</span>
+                    <span v-if="play.buff" class="play-badge-buff">
+                      {{ play.buff }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                v-if="activeTrainEquips.length > 0"
+                data-train-equip-tray
+                class="train-equip-tray"
+              >
+                <span class="train-equip-tray-label">装着 / 药效</span>
+                <div class="train-equip-grid">
+                  <div
+                    v-for="eq in activeTrainEquips"
+                    :key="`eq-tile-${eq.id}-${eq.key}`"
+                    class="train-equip-tile"
+                    :class="`is-${eq.kind || 'toy'}`"
+                    :data-train-equip="eq.key"
+                    :title="eq.name"
+                  >
+                    <img
+                      v-if="isAssetVisible(resolveGameAssetUrl(eq.icon))"
+                      :src="resolveGameAssetUrl(eq.icon)"
+                      :alt="eq.name"
+                      class="train-equip-icon"
+                      @error="markAssetBroken(resolveGameAssetUrl(eq.icon))"
+                    />
+                    <span class="train-equip-name">{{ eq.name }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <el-scrollbar
               ref="modernScrollbar"
+              height="100%"
               class="modern-passage-scroll"
               @mousedown.left="onPassageMouseDown($event)"
               @click.left="onPassageClick($event)"
               @wheel="onPassageWheel($event)"
               @contextmenu.prevent
-              @touchstart.passive="onPassageTouchStart($event)"
-              @touchmove.passive="onPassageTouchMove($event)"
-              @touchend="onPassageTouchEnd($event)"
-              @touchcancel="onPassageTouchCancel()"
             >
               <div class="modern-passage-card" :style="passageStyle">
                 <div class="era-main-content">
@@ -1720,13 +1596,49 @@ onBeforeUnmount(() => {
                 >
                   {{ shellState.choices.train.hintText }}
                 </p>
-                <div v-if="effectiveAny" class="continue-cue">
+                <div
+                  v-if="isTrainActive && displayPassageLines.length === 0"
+                  class="train-idle-cue"
+                >
+                  <p class="train-idle-sub">
+                    请选择下方调教指令，或在底部命令行输入 [编号] 回车执行。
+                  </p>
+                </div>
+                <div
+                  v-if="effectiveAny"
+                  class="continue-cue"
+                  :class="{ 'is-paused': Boolean(inputParam.carouselPaused) }"
+                >
                   <span class="cue-arrow" />
                   <span>{{
-                    inputParam.hideInput
-                      ? '自动播报中：点击正文、滚轮向下或按任意键可快速跳过'
-                      : '点击正文、滚轮向下、按任意键或长按右键继续'
+                    inputParam.pauseCapable
+                      ? inputParam.carouselPaused
+                        ? '已暂停轮播：[空格] 继续，左键正文/回车单步下一行，长按右键或点右侧「快进」跳过本段'
+                        : '自动播报中：[空格] 暂停，左键正文/回车/滚轮单步下一行，长按右键或点右侧「快进」跳过本段'
+                      : inputParam.hideInput
+                        ? '自动播报中：点击正文、按回车或长按右键推进/快进'
+                        : '点击正文、滚轮向下、按任意键或长按右键继续'
                   }}</span>
+                  <button
+                    v-if="inputParam.pauseCapable"
+                    type="button"
+                    class="cue-pause-btn"
+                    data-carousel-pause-btn
+                    :disabled="!inputParam.key"
+                    @click.stop="emit('value-return', '__PAUSE_TOGGLE__')"
+                  >
+                    {{ inputParam.carouselPaused ? '[空格] 继续' : '[空格] 暂停' }}
+                  </button>
+                  <button
+                    v-if="inputParam.pauseCapable"
+                    type="button"
+                    class="cue-pause-btn"
+                    data-carousel-skip-btn
+                    :disabled="!inputParam.key"
+                    @click.stop="emit('value-return', '__FAST_FORWARD__')"
+                  >
+                    快进跳过
+                  </button>
                 </div>
               </div>
             </el-scrollbar>
@@ -1758,25 +1670,6 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <!-- 调教待命提示：2026-12-10 从正文卡片里搬出来。
-             正文变"按需显示"后，待命时正文整体收起，提示若还留在里面
-             就永远看不到。移到指令区上方常驻，位置也更贴合它的含义
-             （它本来就是指引玩家看下方指令的）。 -->
-        <p
-          v-if="isTrainActive && shellState.choices?.train?.hintText"
-          class="train-hint-banner is-standalone"
-        >
-          {{ shellState.choices.train.hintText }}
-        </p>
-        <div
-          v-if="isTrainActive && !shouldShowPassage"
-          class="train-idle-cue is-standalone"
-        >
-          <p class="train-idle-sub">
-            请选择下方调教指令，或在底部命令行输入 [编号] 回车执行。
-          </p>
-        </div>
-
         <TrainCommandDock
           v-if="isTrainActive && !effectiveAny"
           :train="shellState.choices.train"
@@ -1784,7 +1677,7 @@ onBeforeUnmount(() => {
           @trigger-action="emit('value-return', Number($event))"
         />
 
-        <footer v-if="shouldShowCmdDock" class="modern-cmd-dock" @click.stop>
+        <footer class="modern-cmd-dock" @click.stop>
           <div class="cmd-box">
             <span class="cmd-sig">&gt;</span>
             <el-input
@@ -1792,11 +1685,11 @@ onBeforeUnmount(() => {
               :model-value="inputParam.val"
               :disabled="!inputParam.key && !heldAnyWait"
               :placeholder="commandPlaceholder"
+              autofocus
               class="modern-cli-input"
               @update:model-value="emit('update:input-val', $event)"
               @input="inputParam.any && emit('input-any')"
               @keyup.enter="emit('input-submit')"
-              @focus="onCmdInputFocus"
             />
             <button
               type="button"
@@ -1812,6 +1705,7 @@ onBeforeUnmount(() => {
     </el-main>
 
     <aside
+      v-if="hasRightPanel"
       class="modern-right-panel"
       :class="{ 'is-open': shellState.rightDrawerOpen }"
       aria-label="参数与辅助面板"
@@ -1850,87 +1744,24 @@ onBeforeUnmount(() => {
       @close="closeOverlaysAndRefocus()"
       @jump-action="onModalJump($event)"
     />
-
-    <!-- 触屏提示层：长按带说明的按钮弹出（安卓替代鼠标悬停 title） -->
     <TipLayer ref="tipLayerRef" />
   </el-container>
 </template>
 
-<style lang="scss">
-/* 全局：消除 WebView 默认 body 边距，避免 100vw 类布局横向溢出 */
-html,
-body {
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-
-/* 注意：本项目**没有**全局 `box-sizing: border-box`，默认是 content-box。
-   所以 `height: 100%` 的元素若同时有 padding/border，实际占高会超出父级，
-   被 overflow:hidden 裁掉——CharaDetailStage 的「内栏最后一行显示不全」
-   就是这么来的。**给这类元素单独补 `box-sizing: border-box`**，
-   不要在这里加全局规则：全站布局是按 content-box 调的，
-   一次性改掉会让所有带 width:100% + padding 的元素变窄。 */
-</style>
-
 <style scoped lang="scss">
-.ff-badge {
-  align-self: center;
-  margin-left: 8px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: rgba(241, 211, 153, 0.18);
-  border: 1px solid var(--maou-gold-border, rgba(207, 168, 107, 0.34));
-  color: var(--maou-gold-bright, #f1d399);
-  font-size: calc(12px * var(--era-ui-scale, 1));
-  cursor: pointer;
-  white-space: nowrap;
-  animation: ff-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes ff-pulse {
-  0%,
-  100% {
-    opacity: 0.75;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-.fast-forward-btn {
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: none;
-
-  &:active {
-    background: var(--maou-gold-bright, #f1d399);
-    color: #1a1510;
-  }
-
-  &:disabled {
-    opacity: 0.4;
-  }
-}
-
 .era-modern-shell.el-container {
   display: grid;
-  /* 右栏常驻：宽屏恒为三列，不再依赖面板数据是否存在 */
-  grid-template-columns: 296px minmax(0, 1fr) 360px;
+  grid-template-columns: 296px minmax(0, 1fr);
   height: 100vh;
-  height: 100dvh;
-  /* 用 100% 而非 100vw：body 默认有 8px 边距，100vw 会比可用宽度多出 16px，
-     右侧溢出后整块内容在视觉上偏左 */
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  margin: 0;
+  width: 100vw;
   overflow: hidden;
   position: relative;
   isolation: isolate;
   color: #ebe4de;
+
+  &.has-right-panel {
+    grid-template-columns: 280px minmax(0, 1fr) 360px;
+  }
 }
 
 .era-modern-backdrop-base {
@@ -2027,6 +1858,113 @@ body {
   color: #c8bdb6;
 }
 
+// ══════ 两行场景头样式（2026-12-11 移植自 2.3.13）══════
+.scene-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 第二行（时间 + 快捷按钮）比第一行更矮、更淡 */
+.scene-head-row.is-secondary {
+  gap: 10px;
+}
+
+.scene-head-row.is-primary {
+  padding-bottom: 3px;
+}
+
+/* 组内永不折行；放不下就横向滚动 */
+.scene-title,
+.head-nav {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.scene-title {
+  flex: 1 1 auto;
+  overflow: hidden;
+
+  h1 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 0 1 auto;
+  }
+}
+
+.scene-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+  font-size: calc(12.5px * var(--era-ui-scale, 1));
+  color: #a99c93;
+}
+
+.head-nav {
+  flex: 0 1 auto;
+  gap: 5px;
+  justify-content: flex-end;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.head-nav .head-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+.head-nav.is-primary-nav {
+  max-width: 62%;
+  gap: 4px;
+}
+
+.head-nav.is-secondary-nav {
+  max-width: 74%;
+  gap: 4px;
+}
+
+/* 极矮屏（折叠态横屏）：两行都再紧凑一档 */
+@media (max-height: 460px) {
+  .scene-head {
+    gap: 2px;
+    padding-bottom: 3px;
+    margin-bottom: 4px;
+  }
+
+  .scene-head-row.is-primary {
+    padding-bottom: 1px;
+  }
+
+  .scene-title h1 {
+    font-size: calc(16px * var(--era-ui-scale, 1));
+    letter-spacing: 0.3px;
+  }
+
+  .head-nav .head-btn {
+    padding: 2px 6px;
+    font-size: calc(10.5px * var(--era-ui-scale, 1));
+  }
+
+  /* 字号组在极矮屏隐藏（占地大、用得少） */
+  .font-size-group {
+    display: none;
+  }
+
+  /* 折叠态：不再给正文设上限（上限本身会造成底部留白）。
+     让 flex 分配 + 双方 min-height 互保就行：
+     正文 min 60px、指令区 min 88px，剩下按 flex-shrink 收缩。 */
+}
+
 .head-nav {
   display: flex;
   gap: 6px;
@@ -2060,15 +1998,6 @@ body {
   &.subtle {
     color: #b4a9a2;
     border-color: rgba(255, 255, 255, 0.16);
-  }
-
-  /* 开关型按钮的"开"状态（目前用于输入栏）：金色高亮，一眼可见 */
-  &.is-on {
-    background: rgba(207, 168, 107, 0.24);
-    border-color: #e8c583;
-    color: #fff4d9;
-    font-weight: 700;
-    box-shadow: 0 0 10px rgba(241, 211, 153, 0.24);
   }
 
   &.inspect-btn {
@@ -2111,38 +2040,11 @@ body {
 }
 
 .passage-stage-band {
-  // 2026-12-10 最终定调（玩家）：60px 只是**兜底**，正文要按内容自适应。
-  //
-  // 之前是 flex: 1 —— 正文和下方指令区都是 flex:1，两者会**平分**剩余空间。
-  // 所以正文内容再少也占着一大块，内容多又只能挤在那一半里滚动，
-  // 玩家看到的就是「60px 太小、可明明还有空地」。
-  //
-  // 改成 flex: 0 1 auto（按内容撑高，不主动抢空间）：
-  //   · 内容少  → 高度 = 内容高度，低于 60px 时用 min-height 兜底
-  //   · 内容多  → 长到 max-height 上限后自己内部滚动
-  //   · 剩下的空间全部让给指令区（它 flex:1，本来就该优先）
-  // 2026-12-10 深夜修正（玩家圈图：蓝＝展开态正文太小、红＝指令区底部留白）
-  //
-  // 上一版 flex: 0 1 auto 是误判。它让正文只占"内容高度"，
-  // 结果两处都不对：展开态空间富裕时正文仍只有内容那么高（蓝色），
-  // 正文内容少时它不占位、剩余空间无处可去，就在指令区下方留白（红色）。
-  //
-  // 正确做法：正文 flex: 1（参与分配剩余空间），指令区也是 flex: 1，
-  // 两者按 1:1 分配 —— **但正文有 60px 下限保底**，不会小到看不见。
-  // 内容多时正文靠 max-height 顶住、自己内部滚动，不会无限吃掉指令区。
+  // 2026-12-11 移植 maou.9：上游写的是 flex:1 + min-height:0，
+  // min-height:0 会让它收缩到内容以下 —— 折叠屏上正文直接被压没。
+  // 正确写法：flex:1 1 auto 吃满剩余，min-height 60px*scale 只作兜底。
   flex: 1 1 auto;
   min-height: calc(60px * var(--era-ui-scale, 1));
-  // 2026-12-11（玩家：无底部固定按钮时正文应该自动占满）
-  //
-  // **不要再给正文设 max-height**。它本身就是留白的来源：
-  // 指令区已改成 flex:0 1 auto 贴合内容，正文又卡在 70% 上限时，
-  // 两者加起来小于容器高，剩下的空间没人要 —— 底部就是一片空。
-  //
-  // 现在完全交给 flex 分配，双方各自靠 min-height 互保：
-  //   · 正文 flex:1 吃满所有剩余（空间富裕时它拿到全部）
-  //   · 指令区 flex:0 1 auto + min-height 88px（内容多时被压但有下限）
-  //   · 正文 min-height 60px（指令区内容极多时它也不会被压没）
-  // 空间不足时两者按 flex-shrink 收缩，各自的下限阻止谁被挤成 0。
   max-height: none;
   overflow: hidden;
   display: flex;
@@ -2156,11 +2058,376 @@ body {
 }
 
 .modern-passage-wrap {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.train-play-fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+/* TEQUIP:90 Tentacle RGBA frame overlay + gentle 6s breathing */
+.play-fx-tentacle {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+  transform-origin: center;
+  animation: maou-tentacle-breathe 6s ease-in-out infinite;
+}
+
+@keyframes maou-tentacle-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.68;
+  }
+  50% {
+    transform: scale(1.028);
+    opacity: 0.78;
+  }
+}
+
+/* TEQUIP:57 Optical mirror effect: cold silver vignette + periodic sheen + right-side inverted reflection */
+.play-fx-mirror {
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 0 44px rgba(188, 214, 240, 0.24),
+    inset 0 0 12px rgba(232, 244, 255, 0.16);
+}
+
+.play-fx-mirror-reflect {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  transform: scaleX(-1);
+  opacity: 0.16;
+  filter: saturate(0.65) brightness(1.12);
+  -webkit-mask-image: linear-gradient(
+    to left,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.35) 26%,
+    transparent 52%
+  );
+  mask-image: linear-gradient(
+    to left,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.35) 26%,
+    transparent 52%
+  );
+}
+
+.play-fx-mirror-glint {
+  position: absolute;
+  inset: -20%;
+  background: linear-gradient(
+    118deg,
+    transparent 38%,
+    rgba(220, 238, 255, 0.13) 49%,
+    rgba(245, 252, 255, 0.2) 51%,
+    transparent 62%
+  );
+  transform: translateX(-65%);
+  animation: maou-mirror-sweep 7.5s ease-in-out infinite;
+}
+
+@keyframes maou-mirror-sweep {
+  0%,
+  58% {
+    transform: translateX(-65%);
+    opacity: 0;
+  }
+  68% {
+    opacity: 1;
+  }
+  88% {
+    transform: translateX(65%);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(65%);
+    opacity: 0;
+  }
+}
+
+/* TEQUIP:53 Arcane crystal sphere recording viewport (no modern REC) */
+.play-fx-crystal {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 56%,
+    rgba(68, 98, 218, 0.14) 80%,
+    rgba(116, 74, 224, 0.3) 100%
+  );
+  box-shadow:
+    inset 0 0 38px rgba(102, 136, 255, 0.24),
+    inset 0 0 10px rgba(180, 148, 255, 0.2);
+}
+
+.play-fx-crystal-ripple {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 68%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid rgba(154, 178, 255, 0.2);
+  transform: translate(-50%, -50%) scale(0.55);
+  opacity: 0;
+  animation: maou-crystal-ripple 6.4s ease-out infinite;
+
+  &.is-r2 {
+    animation-delay: 3.2s;
+  }
+}
+
+@keyframes maou-crystal-ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.45);
+    opacity: 0.34;
+  }
+  70% {
+    opacity: 0.14;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.22);
+    opacity: 0;
+  }
+}
+
+.play-fx-crystal-seal {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 6px;
+  border-radius: 999px;
+  background: rgba(20, 18, 44, 0.78);
+  border: 1px solid rgba(146, 172, 255, 0.45);
+  color: #c8d8ff;
+  box-shadow: 0 0 14px rgba(104, 130, 255, 0.28);
+}
+
+.crystal-hexagram {
+  width: 18px;
+  height: 18px;
+  color: #b8ceff;
+  flex: none;
+  animation: maou-crystal-spin 12s linear infinite;
+}
+
+@keyframes maou-crystal-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.crystal-seal-text {
+  font-size: calc(11px * var(--era-ui-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.6px;
+}
+
+/* TEQUIP:59 Warm candlelight radial glow (no dashed border) */
+.play-fx-apron {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse at 52% 92%,
+      rgba(255, 198, 128, 0.16) 0%,
+      rgba(240, 152, 78, 0.08) 46%,
+      transparent 78%
+    ),
+    radial-gradient(
+      ellipse at center,
+      transparent 60%,
+      rgba(156, 84, 34, 0.18) 100%
+    );
+  box-shadow: inset 0 0 36px rgba(255, 188, 112, 0.16);
+}
+
+/* Compact top-right active PLAY badges & equipped gear icon tray inside log viewport */
+.train-play-hud-stack {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  z-index: 4;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 7px;
+  max-width: min(286px, 44%);
+
+  &.is-below-crystal-seal {
+    top: 44px;
+  }
+}
+
+.train-play-badges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  max-width: 100%;
+}
+
+.play-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 6px;
+  background: rgba(15, 12, 22, 0.84);
+  border: 1px solid rgba(207, 168, 107, 0.42);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.46);
+  backdrop-filter: blur(3px);
+  max-width: 100%;
+}
+
+.play-badge-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 5px;
+  object-fit: cover;
+  border: 1px solid rgba(207, 168, 107, 0.34);
+  background: #0d0a12;
+  flex: none;
+}
+
+.train-equip-tray {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(14, 11, 20, 0.78);
+  border: 1px solid rgba(207, 168, 107, 0.3);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(3px);
+  max-width: 100%;
+}
+
+.train-equip-tray-label {
+  font-size: calc(10px * var(--era-ui-scale, 1));
+  letter-spacing: 0.06em;
+  color: #c8b290;
+  line-height: 1;
+}
+
+.train-equip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.train-equip-tile {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 44px;
+  padding: 3px;
+  border-radius: 5px;
+  background: rgba(24, 18, 32, 0.92);
+  border: 1px solid rgba(207, 168, 107, 0.36);
+  transition: border-color 0.14s ease, transform 0.14s ease;
+
+  &.is-potion {
+    border-color: rgba(226, 136, 206, 0.54);
+  }
+
+  &.is-restraint {
+    border-color: rgba(232, 162, 104, 0.52);
+  }
+
+  &:hover {
+    border-color: #f3d285;
+    transform: translateY(-1px);
+  }
+}
+
+.train-equip-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 4px;
+  object-fit: cover;
+  display: block;
+  background: #0d0a12;
+}
+
+.train-equip-name {
+  width: 100%;
+  font-size: 9.5px;
+  line-height: 1.15;
+  color: #e6d8c3;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.play-badge-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.play-badge-name {
+  font-size: calc(11.5px * var(--era-ui-scale, 1));
+  font-weight: 700;
+  color: #f6e7cb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.play-badge-buff {
+  font-size: calc(10px * var(--era-ui-scale, 1));
+  color: #cfb999;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.era-modern-shell[data-motion-level='off'] .play-fx-tentacle,
+.era-modern-shell[data-motion-level='off'] .play-fx-mirror-glint,
+.era-modern-shell[data-motion-level='off'] .play-fx-crystal-ripple,
+.era-modern-shell[data-motion-level='off'] .crystal-hexagram,
+.era-modern-shell[data-motion-level='reduced'] .play-fx-tentacle,
+.era-modern-shell[data-motion-level='reduced'] .play-fx-mirror-glint {
+  animation: none !important;
+}
+
+.era-modern-shell[data-motion-level='off'] .play-fx-mirror-glint {
+  opacity: 0.35;
+  transform: translateX(0);
 }
 
 .edge-page-btn {
@@ -2208,15 +2475,9 @@ body {
 }
 
 .modern-passage-scroll {
-  // 2026-12-11（玩家报障：正文框没铺满，和"无底栏留白"是同类问题）
-  //
-  // 这个 el-scrollbar 原来写死 height="100%"。而它父级
-  // .modern-passage-wrap 是 flex 项（flex:1），高度由 flex 分配得来、
-  // **不是显式高度**，于是 height:100% 的百分比基准不可靠 ——
-  // el-scrollbar 只按内容撑开，正文框就短了一截、下方留白。
-  //
-  // 去掉 height="100%" 属性，改为让 el-scrollbar 自己当 flex 子项：
-  // flex: 1 + min-height: 0 会直接吃满父级分配的高度，不依赖百分比。
+  // 2026-12-11 移植 maou.9：上游仍是 flex:1 + min-height:0，
+  // 且带 contain: layout style —— 这两样都会让元素在 flex 链里
+  // 退化成「按内容撑开」，表现为正文框铺不满（2.3.12 查明的真凶）。
   flex: 1 1 auto;
   min-height: 0;
   border-radius: 4px;
@@ -2227,16 +2488,11 @@ body {
   );
   border: 1px solid rgba(207, 168, 107, 0.24);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48);
-  // 2026-12-11：去掉 contain: layout style。
-  // `contain: layout` 会让这个元素的高度计算与内容"隔离"，在 flex 链里
-  // 表现是——它不跟随父级分配的高度，只按内容撑开，于是正文框铺不满、
-  // 下面留一截空白。这个属性本意是优化渲染，但对这里只有副作用。
+  // contain: layout 会让高度计算与内容隔离，flex 链里不跟随父级高度。
+  // 2.3.12 查明这是「正文框铺不满」的两个真凶之一，已移除。
 
   :deep(.el-scrollbar__wrap) {
     overflow-anchor: none;
-    // el-scrollbar 的 wrap 在组件里默认 height:100%，同样依赖百分比。
-    // 父级现在是 flex 撑开的确定高度，这里再显式保底一次。
-    height: 100%;
   }
 }
 
@@ -2263,17 +2519,16 @@ body {
     height: auto;
     min-height: 0;
     line-height: 1.4;
-    /* 2026-12-10（玩家报障：按钮文字叠在一起、两个按钮重叠）：
-       Element Plus 的按钮默认 white-space: nowrap，容器变窄时
-       文字不会换行、直接溢出到相邻按钮上 —— 看起来就是"重叠"。
-       这里允许按钮内部正常换行，并给文字容器 min-width: 0
-       （flex/grid 子项默认 min-width: auto，不写就不肯收缩）。 */
+    // 2026-12-11 移植 maou.9 时补齐（2.3.13 修复）：
+    // Element Plus 默认 white-space:nowrap，窄屏/长中文标签时文字不换行，
+    // 直接溢出到相邻按钮上 —— 玩家会看成「两个按钮叠在一起」。
     max-width: 100%;
     white-space: normal;
     word-break: break-word;
 
     > span {
       display: block;
+      // flex 子项默认 min-width:auto，不肯收缩到内容宽度以下，必须显式 0
       min-width: 0;
       max-width: 100%;
     }
@@ -2312,12 +2567,6 @@ body {
   gap: 6px;
 }
 
-/* 独立版（摆在指令区上方，正文收起时也可见）：收紧留白，别抢指令高度 */
-.train-idle-cue.is-standalone {
-  flex: none;
-  margin: 6px 0 0;
-}
-
 .train-hint-banner {
   margin: 0;
   padding: 7px 11px;
@@ -2329,12 +2578,6 @@ body {
   line-height: 1.55;
 }
 
-/* 独立版：不再嵌在正文卡片里，需要自带上下间距 + 不参与 flex 压缩 */
-.train-hint-banner.is-standalone {
-  flex: none;
-  margin: 6px 0 0;
-}
-
 .train-idle-sub {
   margin: 0;
   font-size: calc(13px * var(--era-ui-scale, 1));
@@ -2344,10 +2587,38 @@ body {
 .continue-cue {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
   font-size: calc(12.5px * var(--era-ui-scale, 1));
   color: #b4a9a2;
+
+  &.is-paused {
+    color: #f3d285;
+  }
+}
+
+.cue-pause-btn {
+  padding: 2px 9px;
+  border-radius: 4px;
+  font-size: calc(11.5px * var(--era-ui-scale, 1));
+  font-family: inherit;
+  background: rgba(26, 21, 34, 0.92);
+  border: 1px solid rgba(207, 168, 107, 0.45);
+  color: #f1d399;
+  cursor: pointer;
+  transition: all 0.14s ease;
+
+  &:hover:not(:disabled) {
+    background: rgba(207, 168, 107, 0.22);
+    border-color: #f3d285;
+    color: #fff6e0;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 }
 
 .cue-arrow {
@@ -2495,7 +2766,8 @@ body {
 }
 
 @media (max-width: 1420px) {
-  .era-modern-shell.el-container {
+  .era-modern-shell.el-container,
+  .era-modern-shell.has-right-panel {
     grid-template-columns: 268px minmax(0, 1fr);
   }
 
@@ -2522,7 +2794,8 @@ body {
 }
 
 @media (max-width: 1060px) {
-  .era-modern-shell.el-container {
+  .era-modern-shell,
+  .era-modern-shell.has-right-panel {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -2541,129 +2814,6 @@ body {
   .edge-page-btn {
     width: 38px;
   }
-}
-
-/* ─────────────────────────────────────────────────────────────
-   场景头两行布局（2026-12-10 玩家指定）
-
-   ┌ 状态栏 ── 标题 ─────────────── 正文·输入栏·参数与槽位 ┐
-   └ 时间日期 ─────────────────── 字号·动效·快进·回看·主页·设置 ┘
-
-   之前是「全部挤一行」：窄屏放不下就换行，结果按钮挤成一团、
-   标题被截成「魔王城…」。改成明确的两行后，每行各司其职，
-   组内不再折行（放不下就横向滚动），标题也不再被压。
-   ───────────────────────────────────────────────────────────── */
-.scene-head {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-}
-
-.scene-head-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-/* 第二行（时间 + 快捷按钮）比第一行更矮、更淡 */
-.scene-head-row.is-secondary {
-  gap: 10px;
-}
-
-.scene-head-row.is-primary {
-  padding-bottom: 3px;
-}
-
-/* 组内永不折行；放不下就横向滚动 */
-.scene-title,
-.head-nav {
-  flex-wrap: nowrap;
-  min-width: 0;
-}
-
-.scene-title {
-  flex: 1 1 auto;
-  overflow: hidden;
-
-  h1 {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    flex: 0 1 auto;
-  }
-}
-
-.scene-sub {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex: 0 1 auto;
-  font-size: calc(12.5px * var(--era-ui-scale, 1));
-  color: #a99c93;
-}
-
-.head-nav {
-  flex: 0 1 auto;
-  gap: 5px;
-  justify-content: flex-end;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-.head-nav .head-btn {
-  flex: none;
-  white-space: nowrap;
-}
-
-.head-nav.is-primary-nav {
-  max-width: 62%;
-  gap: 4px;
-}
-
-.head-nav.is-secondary-nav {
-  max-width: 74%;
-  gap: 4px;
-}
-
-/* 极矮屏（折叠态横屏）：两行都再紧凑一档 */
-@media (max-height: 460px) {
-  .scene-head {
-    gap: 2px;
-    padding-bottom: 3px;
-    margin-bottom: 4px;
-  }
-
-  .scene-head-row.is-primary {
-    padding-bottom: 1px;
-  }
-
-  .scene-title h1 {
-    font-size: calc(16px * var(--era-ui-scale, 1));
-    letter-spacing: 0.3px;
-  }
-
-  .head-nav .head-btn {
-    padding: 2px 6px;
-    font-size: calc(10.5px * var(--era-ui-scale, 1));
-  }
-
-  /* 字号组在极矮屏隐藏（占地大、用得少） */
-  .font-size-group {
-    display: none;
-  }
-
-  /* 折叠态：不再给正文设上限（上限本身会造成底部留白）。
-     让 flex 分配 + 双方 min-height 互保就行：
-     正文 min 60px、指令区 min 88px，剩下按 flex-shrink 收缩。 */
 }
 
 .maou-scene-ribbon {

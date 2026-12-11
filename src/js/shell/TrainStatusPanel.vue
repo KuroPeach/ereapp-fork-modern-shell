@@ -1,8 +1,11 @@
 <script setup>
-import { computed, onBeforeUnmount, reactive, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 
 import GaugeBar from '@/js/shell/GaugeBar.vue';
-import { getJuelIcon } from '@/js/shell/shell-assets';
+import {
+  getJuelIcon,
+  resolveGameAssetUrl,
+} from '@/js/shell/shell-assets';
 
 // eslint-disable-next-line no-undef
 const props = defineProps({
@@ -17,6 +20,78 @@ const equipTags = computed(() => props.status?.equipTags || []);
 const physicalPalam = computed(() => props.status?.physicalPalam || []);
 const mentalPalam = computed(() => props.status?.mentalPalam || []);
 const denialPalam = computed(() => props.status?.denialPalam || null);
+const clothVisual = computed(() => props.status?.clothVisual || null);
+
+const clothSlots = computed(() =>
+  Array.isArray(clothVisual.value?.slots) ? clothVisual.value.slots : [],
+);
+
+const clothCardUrl = computed(() =>
+  resolveGameAssetUrl(clothVisual.value?.cardImage || ''),
+);
+
+const brokenClothCards = ref(new Set());
+const clothCardOk = computed(
+  () => Boolean(clothCardUrl.value) && !brokenClothCards.value.has(clothCardUrl.value),
+);
+
+function onClothCardError() {
+  if (!clothCardUrl.value) return;
+  const next = new Set(brokenClothCards.value);
+  next.add(clothCardUrl.value);
+  brokenClothCards.value = next;
+}
+
+const clothHoverOpen = ref(false);
+const clothPopoverStyle = ref({});
+
+function openClothPopover(event) {
+  if (!clothVisual.value && !header.value.clothText) return;
+  clothHoverOpen.value = true;
+  const el = event?.currentTarget;
+  if (el && typeof el.getBoundingClientRect === 'function') {
+    const rect = el.getBoundingClientRect();
+    const popWidth = 246;
+    const popMaxHeight = 420;
+    const winW = typeof window !== 'undefined' ? window.innerWidth : 1440;
+    const winH = typeof window !== 'undefined' ? window.innerHeight : 900;
+    let left = rect.left - popWidth - 14;
+    if (left < 12) {
+      left = Math.min(winW - popWidth - 12, rect.right + 12);
+    }
+    let top = rect.top - 8;
+    if (top + popMaxHeight > winH - 12) {
+      top = Math.max(12, winH - popMaxHeight - 12);
+    }
+    clothPopoverStyle.value = {
+      left: `${Math.round(left)}px`,
+      top: `${Math.round(top)}px`,
+    };
+  }
+}
+
+function closeClothPopover() {
+  clothHoverOpen.value = false;
+}
+
+const compactClothLabel = computed(() => {
+  if (clothVisual.value?.isNaked) return '全裸';
+  const main = String(clothVisual.value?.mainName || '').trim();
+  const raw = String(header.value.clothText || clothVisual.value?.summaryText || '').trim();
+  if (raw && raw.length <= 16) return raw;
+  return main || raw || '常服';
+});
+
+function slotBadgeClass(slot) {
+  if (!slot) return '';
+  if (slot.tags && slot.tags.some((t) => t === '掀起' || t === '半脱' || t === '褪下')) {
+    return 'is-disheveled';
+  }
+  if (slot.tags && slot.tags.some((t) => t === '湿的' || t === '污的')) {
+    return 'is-wet';
+  }
+  return slot.wearing ? 'is-worn' : 'is-off';
+}
 
 const prevComLabel = computed(() =>
   String(header.value.prevComName || '').trim(),
@@ -133,9 +208,32 @@ onBeforeUnmount(() => {
         <span class="ts-target-name">
           {{ header.targetCallname || header.targetName || '目标' }}
         </span>
-        <span v-if="header.clothText" class="ts-cloth-chip">
-          【{{ header.clothText }}】
+      </div>
+      <div
+        v-if="header.clothText || clothVisual"
+        class="ts-cloth-capsule-row"
+        data-cloth-capsule
+        tabindex="0"
+        @mouseenter="openClothPopover($event)"
+        @mouseleave="closeClothPopover"
+        @focus="openClothPopover($event)"
+        @blur="closeClothPopover"
+      >
+        <span class="ts-cloth-capsule-name">
+          【{{ compactClothLabel }}】
         </span>
+        <span v-if="clothSlots.length > 0" class="ts-cloth-mini-slots">
+          <span
+            v-for="sl in clothSlots"
+            :key="`ms-${sl.key}`"
+            class="ts-slot-dot"
+            :class="slotBadgeClass(sl)"
+            :title="`${sl.label}：${sl.itemName || '无'}（${sl.statusTag}）`"
+          >
+            {{ sl.short }}
+          </span>
+        </span>
+        <span v-if="clothCardOk" class="ts-cloth-hint">详</span>
       </div>
       <div class="ts-meta-row">
         <span class="ts-trainer" :class="{ 'is-assi': header.isAssiPlay }">
@@ -310,6 +408,45 @@ onBeforeUnmount(() => {
         </span>
       </div>
     </section>
+
+    <Teleport to="body">
+      <div
+        v-if="clothHoverOpen && (clothVisual || header.clothText)"
+        data-cloth-hover-popover
+        class="ts-cloth-popover"
+        :style="clothPopoverStyle"
+        role="tooltip"
+      >
+        <div v-if="clothCardOk" class="ts-cloth-pop-art">
+          <img
+            :src="clothCardUrl"
+            :alt="clothVisual?.mainName || '服装静物卡'"
+            class="ts-cloth-pop-img"
+            @error="onClothCardError"
+          />
+        </div>
+        <div class="ts-cloth-pop-body">
+          <div class="ts-cloth-pop-title">
+            {{ header.clothText || clothVisual?.summaryText || '全裸' }}
+          </div>
+          <div v-if="clothSlots.length > 0" class="ts-cloth-pop-slots">
+            <div
+              v-for="sl in clothSlots"
+              :key="`pop-${sl.key}`"
+              class="ts-pop-slot-row"
+            >
+              <span class="ts-pop-slot-key">{{ sl.label }}</span>
+              <span class="ts-pop-slot-name">
+                {{ sl.wearing ? sl.itemName || sl.label : '未穿' }}
+              </span>
+              <span class="ts-pop-slot-tag" :class="slotBadgeClass(sl)">
+                {{ sl.statusTag }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -351,6 +488,90 @@ onBeforeUnmount(() => {
   background: rgba(207, 168, 107, 0.14);
   border: 1px solid rgba(207, 168, 107, 0.34);
   color: #f1d399;
+}
+
+.ts-cloth-capsule-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin-bottom: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(207, 168, 107, 0.11);
+  border: 1px solid rgba(207, 168, 107, 0.32);
+  color: #f1d399;
+  font-size: calc(11px * var(--era-ui-scale, 1));
+  line-height: 1.35;
+  cursor: help;
+  transition: border-color 0.14s, background-color 0.14s;
+
+  &:hover,
+  &:focus-visible {
+    background: rgba(207, 168, 107, 0.2);
+    border-color: rgba(241, 211, 153, 0.65);
+    outline: none;
+  }
+}
+
+.ts-cloth-capsule-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.ts-cloth-mini-slots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.ts-slot-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+
+  &.is-worn {
+    background: rgba(114, 184, 240, 0.22);
+    border: 1px solid rgba(114, 184, 240, 0.5);
+    color: #cde8ff;
+  }
+
+  &.is-off {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #7d7470;
+  }
+
+  &.is-disheveled {
+    background: rgba(255, 160, 122, 0.24);
+    border: 1px solid rgba(255, 160, 122, 0.6);
+    color: #ffd3bd;
+  }
+
+  &.is-wet {
+    background: rgba(186, 122, 245, 0.26);
+    border: 1px solid rgba(212, 154, 255, 0.62);
+    color: #f0d6ff;
+  }
+}
+
+.ts-cloth-hint {
+  flex: none;
+  font-size: 9.5px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(241, 211, 153, 0.16);
+  color: #f6e1b2;
 }
 
 .ts-meta-row {
@@ -681,5 +902,102 @@ onBeforeUnmount(() => {
   object-fit: cover;
   flex: none;
   pointer-events: none;
+}
+</style>
+
+<style lang="scss">
+.ts-cloth-popover {
+  position: fixed;
+  z-index: 95;
+  width: 246px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: rgba(16, 13, 22, 0.96);
+  border: 1px solid rgba(207, 168, 107, 0.52);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.78);
+  pointer-events: none;
+  color: #ece3da;
+}
+
+.ts-cloth-pop-art {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 276px;
+  background: #0d0a12;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(207, 168, 107, 0.28);
+}
+
+.ts-cloth-pop-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ts-cloth-pop-body {
+  padding: 8px 10px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ts-cloth-pop-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f5dfb4;
+  line-height: 1.35;
+}
+
+.ts-cloth-pop-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ts-pop-slot-row {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.ts-pop-slot-key {
+  color: #a99b91;
+}
+
+.ts-pop-slot-name {
+  color: #ede4dc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ts-pop-slot-tag {
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+
+  &.is-worn {
+    background: rgba(114, 184, 240, 0.18);
+    color: #bfe0ff;
+  }
+
+  &.is-off {
+    background: rgba(255, 255, 255, 0.05);
+    color: #847a75;
+  }
+
+  &.is-disheveled {
+    background: rgba(255, 160, 122, 0.22);
+    color: #ffd3bd;
+  }
+
+  &.is-wet {
+    background: rgba(186, 122, 245, 0.24);
+    color: #f0d6ff;
+  }
 }
 </style>

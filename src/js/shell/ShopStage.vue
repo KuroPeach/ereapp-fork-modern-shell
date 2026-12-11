@@ -1,7 +1,11 @@
 <script setup>
 import { computed, ref } from 'vue';
 
-import { getShopIcon, stripShellEmoji } from '@/js/shell/shell-assets';
+import {
+  getShopIcon,
+  resolveGameAssetUrl,
+  stripShellEmoji,
+} from '@/js/shell/shell-assets';
 
 // eslint-disable-next-line no-undef
 const props = defineProps({
@@ -22,6 +26,18 @@ const subtitleChips = computed(() => props.shop?.subtitleChips || []);
 const visibleOwned = computed(() =>
   ownedExpanded.value ? ownedSummary.value : ownedSummary.value.slice(0, 12),
 );
+
+const brokenAssets = ref(new Set());
+function markBroken(url) {
+  if (!url) return;
+  const next = new Set(brokenAssets.value);
+  next.add(url);
+  brokenAssets.value = next;
+}
+function getSafeUrl(path) {
+  const url = resolveGameAssetUrl(path);
+  return url && !brokenAssets.value.has(url) ? url : '';
+}
 
 function trigger(acc, disabled = false) {
   if (!props.inputEnabled || disabled) {
@@ -98,7 +114,14 @@ function trigger(acc, disabled = false) {
           data-tooltip-only="true"
           :title="stripShellEmoji(item.tooltip || item.label)"
         >
-          {{ item.label }}
+          <img
+            v-if="getSafeUrl(item.icon || item.cardImage)"
+            :src="getSafeUrl(item.icon || item.cardImage)"
+            alt=""
+            class="owned-chip-icon"
+            @error="markBroken(getSafeUrl(item.icon || item.cardImage))"
+          />
+          <span>{{ item.label }}</span>
         </span>
       </div>
     </div>
@@ -120,28 +143,57 @@ function trigger(acc, disabled = false) {
               'is-unaffordable': !item.affordable,
               'is-upgrade': Boolean(item.isUpgrade),
               'is-active-merit': Boolean(item.isActive),
+              'has-card-art': Boolean(getSafeUrl(item.cardImage)),
+              'has-thumb-icon':
+                !getSafeUrl(item.cardImage) && Boolean(getSafeUrl(item.icon)),
             }"
             :disabled="!inputEnabled || Boolean(item.disabled)"
             :title="item.tooltip || item.name"
             @click="trigger(item.acc, Boolean(item.disabled))"
           >
-            <div class="item-head">
-              <span class="item-name">
-                <span class="acc">[{{ item.acc }}]</span>
-                {{ item.name }}
-              </span>
-              <span v-if="item.owned > 0" class="owned-badge">
-                x{{ item.owned }}
-              </span>
+            <div
+              v-if="getSafeUrl(item.cardImage)"
+              class="item-art-banner"
+              data-shop-card-art
+            >
+              <img
+                :src="getSafeUrl(item.cardImage)"
+                :alt="item.name"
+                class="item-art-img"
+                @error="markBroken(getSafeUrl(item.cardImage))"
+              />
             </div>
-            <div class="item-foot">
-              <span
-                class="item-price"
-                :class="{ 'is-short': !item.affordable }"
-              >
-                {{ item.priceText }}
-              </span>
-              <span v-if="item.note" class="item-note">{{ item.note }}</span>
+            <div
+              v-else-if="getSafeUrl(item.icon)"
+              class="item-thumb-frame"
+              data-shop-item-icon
+            >
+              <img
+                :src="getSafeUrl(item.icon)"
+                alt=""
+                class="item-thumb-icon"
+                @error="markBroken(getSafeUrl(item.icon))"
+              />
+            </div>
+            <div class="item-card-body">
+              <div class="item-head">
+                <span class="item-name">
+                  <span class="acc">[{{ item.acc }}]</span>
+                  <span class="item-name-text">{{ item.name }}</span>
+                </span>
+                <span v-if="item.owned > 0" class="owned-badge">
+                  x{{ item.owned }}
+                </span>
+              </div>
+              <div class="item-foot">
+                <span
+                  class="item-price"
+                  :class="{ 'is-short': !item.affordable }"
+                >
+                  {{ item.priceText }}
+                </span>
+                <span v-if="item.note" class="item-note">{{ item.note }}</span>
+              </div>
             </div>
           </button>
         </div>
@@ -413,30 +465,15 @@ function trigger(acc, disabled = false) {
   margin-right: 4px;
 }
 
-/*
- * 商品货架列数（2026-12-06 调整）
- *
- * 原断点 1120px → 2 列，但用户的折叠屏展开后 CSS 宽只有 711~770px，
- * 永远落在「2 列」区间，商品卡又只有名字+价格，2 列白浪费一半高度。
- *
- * 改为按 orientation 判：内屏横竖都只有 ~770px 宽，靠宽度分不开；
- * 展开态两种朝向都给 3 列，折叠态（≤560px）2 列，操作上更省滚动。
- */
 @media (max-width: 1120px) {
   .shelf-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 720px) {
   .shelf-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 560px) {
-  .shelf-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr;
   }
 }
 
@@ -464,5 +501,93 @@ function trigger(acc, disabled = false) {
     rgba(24, 52, 36, 0.92),
     rgba(16, 34, 24, 0.94)
   );
+}
+
+.owned-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 4px;
+}
+
+.owned-chip-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  object-fit: cover;
+  border: 1px solid rgba(207, 168, 107, 0.28);
+  flex: none;
+  pointer-events: none;
+}
+
+.item-card.has-card-art {
+  padding-top: 7px;
+}
+
+.item-card.has-thumb-icon {
+  flex-direction: row;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 11px 7px 8px;
+}
+
+.item-card-body {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.item-thumb-frame {
+  width: 48px;
+  height: 48px;
+  border-radius: 5px;
+  overflow: hidden;
+  flex: none;
+  background: #0d0a12;
+  border: 1px solid rgba(207, 168, 107, 0.36);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+}
+
+.item-art-banner {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 112px;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 2px;
+  background: #0d0a12;
+  border: 1px solid rgba(207, 168, 107, 0.24);
+}
+
+.item-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.item-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.item-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-thumb-icon {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
 }
 </style>

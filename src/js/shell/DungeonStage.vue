@@ -373,8 +373,6 @@ function trigger(acc, disabled = false) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -383,6 +381,7 @@ function trigger(acc, disabled = false) {
 }
 
 .dg-top-bar {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

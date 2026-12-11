@@ -10,6 +10,7 @@ import {
   getSubpageBanner,
   getTrainItemIcon,
   getTreasuryIcon,
+  resolveGameAssetUrl,
   stripShellEmoji,
 } from '@/js/shell/shell-assets';
 
@@ -98,12 +99,26 @@ function resolveHubActionIcon(act) {
   return getTreasuryIcon('intel');
 }
 
+const brokenAssets = ref(new Set());
+function markBroken(url) {
+  if (!url) return;
+  const next = new Set(brokenAssets.value);
+  next.add(url);
+  brokenAssets.value = next;
+}
+function getSafeUrl(path) {
+  const url = resolveGameAssetUrl(path);
+  return url && !brokenAssets.value.has(url) ? url : '';
+}
+
 function resolveConsumableIcon(item) {
   return getConsumableIcon(item?.id || item?.acc) || seedFallbackIcon;
 }
 
 function resolveTrainItemIcon(item) {
-  return getTrainItemIcon(item?.id) || seedFallbackIcon;
+  return (
+    getSafeUrl(item?.icon) || getTrainItemIcon(item?.id) || seedFallbackIcon
+  );
 }
 
 function trigger(acc, disabled = false) {
@@ -295,19 +310,21 @@ function trigger(acc, disabled = false) {
             :title="stripShellEmoji(item.tooltip || item.name)"
             @click="trigger(item.acc)"
           >
-            <div class="tr-item-head">
-              <span class="tr-item-name">
-                <img
-                  v-if="resolveConsumableIcon(item)"
-                  :src="resolveConsumableIcon(item)"
-                  alt=""
-                  class="tr-item-icon"
-                />
-                <span class="acc">[{{ item.acc }}]</span>{{ stripShellEmoji(item.name) }}
-              </span>
-              <span class="tr-qty-badge">x{{ item.count }}</span>
+            <img
+              v-if="resolveConsumableIcon(item)"
+              :src="resolveConsumableIcon(item)"
+              alt=""
+              class="tr-item-icon"
+            />
+            <div class="tr-item-body">
+              <div class="tr-item-head">
+                <span class="tr-item-name">
+                  <span class="acc">[{{ item.acc }}]</span>{{ stripShellEmoji(item.name) }}
+                </span>
+                <span class="tr-qty-badge">x{{ item.count }}</span>
+              </div>
+              <p v-if="item.summary" class="tr-item-desc">{{ stripShellEmoji(item.summary) }}</p>
             </div>
-            <p v-if="item.summary" class="tr-item-desc">{{ stripShellEmoji(item.summary) }}</p>
           </button>
         </div>
       </section>
@@ -328,19 +345,22 @@ function trigger(acc, disabled = false) {
             :title="stripShellEmoji(item.tooltip || item.name)"
             @click="trigger(item.acc)"
           >
-            <div class="tr-item-head">
-              <span class="tr-item-name">
-                <img
-                  v-if="resolveTrainItemIcon(item)"
-                  :src="resolveTrainItemIcon(item)"
-                  alt=""
-                  class="tr-item-icon"
-                />
-                <span class="acc">[{{ item.acc }}]</span>{{ stripShellEmoji(item.name) }}
-              </span>
-              <span class="tr-qty-badge">x{{ item.count }}</span>
+            <img
+              v-if="resolveTrainItemIcon(item)"
+              :src="resolveTrainItemIcon(item)"
+              alt=""
+              class="tr-item-icon"
+              @error="markBroken(resolveTrainItemIcon(item))"
+            />
+            <div class="tr-item-body">
+              <div class="tr-item-head">
+                <span class="tr-item-name">
+                  <span class="acc">[{{ item.acc }}]</span>{{ stripShellEmoji(item.name) }}
+                </span>
+                <span class="tr-qty-badge">x{{ item.count }}</span>
+              </div>
+              <p v-if="item.summary" class="tr-item-desc">{{ stripShellEmoji(item.summary) }}</p>
             </div>
-            <p v-if="item.summary" class="tr-item-desc">{{ stripShellEmoji(item.summary) }}</p>
           </button>
         </div>
       </section>
@@ -409,7 +429,14 @@ function trigger(acc, disabled = false) {
                 class="tr-stock-chip is-trap"
                 :title="t.tooltip || t.label"
               >
-                {{ t.label }}
+                <img
+                  v-if="getSafeUrl(t.icon)"
+                  :src="getSafeUrl(t.icon)"
+                  alt=""
+                  class="tr-stock-icon"
+                  @error="markBroken(getSafeUrl(t.icon))"
+                />
+                <span>{{ t.label }}</span>
               </span>
             </div>
           </div>
@@ -419,15 +446,22 @@ function trigger(acc, disabled = false) {
             <div v-if="(armory.siege || []).length === 0" class="tr-empty-inline">
               暂未建造攻城器械
             </div>
-            <div v-else class="tr-chip-list">
-              <span
+            <div v-else class="tr-siege-grid">
+              <div
                 v-for="s in armory.siege"
                 :key="`s-${s.label}`"
-                class="tr-stock-chip is-siege"
+                class="tr-siege-card"
                 :title="s.tooltip || s.label"
               >
-                {{ s.label }}
-              </span>
+                <img
+                  v-if="getSafeUrl(s.cardImage)"
+                  :src="getSafeUrl(s.cardImage)"
+                  :alt="s.label"
+                  class="tr-siege-img"
+                  @error="markBroken(getSafeUrl(s.cardImage))"
+                />
+                <span class="tr-siege-label">{{ s.label }}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -488,8 +522,6 @@ function trigger(acc, disabled = false) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -498,6 +530,7 @@ function trigger(acc, disabled = false) {
 }
 
 .tr-top-bar {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -754,9 +787,10 @@ function trigger(acc, disabled = false) {
 
 .tr-item-card {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 10px 12px;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 9px;
   text-align: left;
   border: 1px solid rgba(118, 212, 146, 0.32);
   border-radius: 8px;
@@ -992,11 +1026,75 @@ function trigger(acc, disabled = false) {
   gap: 5px;
 }
 
-.tr-card-icon,
-.tr-item-icon {
-  width: 20px;
-  height: 20px;
+.tr-card-icon {
+  width: 22px;
+  height: 22px;
   object-fit: contain;
   flex-shrink: 0;
+}
+
+.tr-item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tr-item-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 5px;
+  object-fit: cover;
+  border: 1px solid rgba(207, 168, 107, 0.34);
+  background: #0d0a12;
+  flex-shrink: 0;
+}
+
+.tr-stock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tr-stock-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 3px;
+  object-fit: cover;
+  border: 1px solid rgba(207, 168, 107, 0.28);
+  flex: none;
+}
+
+.tr-siege-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 8px;
+}
+
+.tr-siege-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 6px;
+  background: rgba(34, 24, 26, 0.85);
+  border: 1px solid rgba(255, 160, 122, 0.35);
+  overflow: hidden;
+}
+
+.tr-siege-img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 4px;
+  display: block;
+}
+
+.tr-siege-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffe2cf;
+  text-align: center;
 }
 </style>

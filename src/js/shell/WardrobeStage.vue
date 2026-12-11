@@ -1,7 +1,10 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 
-import { getWardrobeIcon } from '@/js/shell/shell-assets';
+import {
+  getWardrobeIcon,
+  resolveGameAssetUrl,
+} from '@/js/shell/shell-assets';
 
 // eslint-disable-next-line no-undef
 const props = defineProps({
@@ -31,6 +34,25 @@ const equipActions = computed(() => [
   { acc: 13, label: '更换 / 强化饰品戒指' },
   { acc: 14, label: '随身 EX 战斗行囊管理' },
 ]);
+
+const clothVisual = computed(() => props.wardrobe?.clothVisual || null);
+const clothSlots = computed(() =>
+  Array.isArray(clothVisual.value?.slots) ? clothVisual.value.slots : [],
+);
+const clothCardUrl = computed(() =>
+  resolveGameAssetUrl(clothVisual.value?.cardImage || ''),
+);
+const brokenCards = ref(new Set());
+const showClothCard = computed(
+  () => Boolean(clothCardUrl.value) && !brokenCards.value.has(clothCardUrl.value),
+);
+
+function onClothCardError() {
+  if (!clothCardUrl.value) return;
+  const next = new Set(brokenCards.value);
+  next.add(clothCardUrl.value);
+  brokenCards.value = next;
+}
 
 function trigger(acc) {
   if (!props.inputEnabled) {
@@ -76,17 +98,43 @@ function trigger(acc) {
     <div class="wb-two-col">
       <section class="wb-card is-skin">
         <h2 class="wb-card-title">◆ 外观皮肤与专属衣橱</h2>
-        <div class="wb-kv">
-          <span>当前姿态</span>
-          <b>【{{ wardrobe.clothText || '常服' }}】</b>
-        </div>
-        <div class="wb-kv">
-          <span>主时装</span>
-          <b>{{ wardrobe.mainGarb || '默认常服' }}</b>
-        </div>
-        <div class="wb-kv">
-          <span>特别配饰</span>
-          <b>{{ wardrobe.specialGarb || '无' }}</b>
+        <div class="wb-skin-showcase">
+          <div v-if="showClothCard" class="wb-cloth-card-frame" data-wardrobe-cloth-card>
+            <img
+              :src="clothCardUrl"
+              :alt="wardrobe.mainGarb || clothVisual?.mainName || '服装静物卡'"
+              class="wb-cloth-card-img"
+              @error="onClothCardError"
+            />
+          </div>
+          <div class="wb-skin-meta">
+            <div class="wb-kv">
+              <span>当前姿态</span>
+              <b>【{{ wardrobe.clothText || '常服' }}】</b>
+            </div>
+            <div class="wb-kv">
+              <span>主时装</span>
+              <b>{{ wardrobe.mainGarb || '默认常服' }}</b>
+            </div>
+            <div class="wb-kv">
+              <span>特别配饰</span>
+              <b>{{ wardrobe.specialGarb || '无' }}</b>
+            </div>
+            <div v-if="clothSlots.length > 0" class="wb-slot-pills">
+              <span
+                v-for="sl in clothSlots"
+                :key="`wb-sl-${sl.key}`"
+                class="wb-slot-pill"
+                :class="{
+                  'is-worn': sl.wearing,
+                  'is-off': !sl.wearing,
+                  'is-disheveled': sl.tags?.some((t) => t === '掀起' || t === '半脱' || t === '褪下'),
+                }"
+              >
+                {{ sl.label }}：{{ sl.wearing ? sl.statusTag : '未穿' }}
+              </span>
+            </div>
+          </div>
         </div>
         <div class="wb-btn-list">
           <button
@@ -367,5 +415,65 @@ function trigger(acc) {
   object-fit: cover;
   flex: none;
   pointer-events: none;
+}
+
+.wb-skin-showcase {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.wb-cloth-card-frame {
+  width: 132px;
+  aspect-ratio: 3 / 4;
+  flex: none;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 170, 238, 0.36);
+  background: #0d0a12;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
+}
+
+.wb-cloth-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.wb-skin-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.wb-slot-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.wb-slot-pill {
+  font-size: calc(10.5px * var(--era-ui-scale, 1));
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #a89d96;
+
+  &.is-worn {
+    border-color: rgba(114, 184, 240, 0.42);
+    background: rgba(114, 184, 240, 0.14);
+    color: #cde8ff;
+  }
+
+  &.is-disheveled {
+    border-color: rgba(255, 160, 122, 0.56);
+    background: rgba(255, 160, 122, 0.18);
+    color: #ffd3bd;
+  }
 }
 </style>
