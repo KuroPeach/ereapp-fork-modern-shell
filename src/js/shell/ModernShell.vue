@@ -2258,12 +2258,19 @@ onMounted(() => {
 .modern-stage.el-main {
   position: relative;
   z-index: 5;
-  // flex 布局下直接吃满剩余宽度（左栏 fixed 时不参与计算）
-  flex: 1 1 auto;
+  // 2026-12-11 修「底部仍超出」：
+  // 原来是 flex: 1 1 auto。第三个值 auto 表示"基准尺寸取内容高度"，
+  // 内容比容器高时，flex 会先按内容撑大再分剩余空间 —— 结果 el-main
+  // 自己就比父容器高，底部（输入栏、卡片圆角）被顶到可视区外。
+  // 改成 flex: 1 1 0%：基准尺寸 0，严格由容器分配，内容再多也不撑大。
+  // 配合 min-height: 0 才能真正收缩。
+  flex: 1 1 0%;
   display: flex;
   flex-direction: column;
   min-height: 0;
   min-width: 0;
+  // 不在这层滚动：里面还有固定的头部和底部输入栏，
+  // 整页滚动会把它们卷走。滚动交给中间的内容区。
   // 2026-12-11 玩家反馈：左右留白太大，手机寸土寸金。
   // 26px → 10px（左右），16/14 → 8/6（上下）。
   // 底部再补安全区，避免输入栏被系统手势条压住。
@@ -2278,7 +2285,11 @@ onMounted(() => {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  flex: 1;
+  // 2026-12-11：同 el-main，基准改 0%，严格由父容器分配高度，
+  // 不再按内容撑大（否则底部输入栏被顶出可视区）。
+  // 滚动交给 el-main 一层，这层不能再开 overflow（一页只应有一个滚动容器，
+  // 嵌套滚动会让手势被内层吃掉）。
+  flex: 1 1 0%;
   min-height: 0;
 }
 
