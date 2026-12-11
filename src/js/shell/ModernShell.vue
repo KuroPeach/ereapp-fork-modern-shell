@@ -1036,12 +1036,33 @@ const uiScale = computed(() =>
 // 不依赖任何 vh 单位。
 const shellHeightPx = ref(0);
 
+// ⚠️ 临时诊断：把各层真实高度显示出来，定位「底部被裁」到底发生在哪一层。
+// 定位完会删掉。
+const diagText = ref('');
+function collectDiag() {
+  if (typeof document === 'undefined') return;
+  const q = (sel) => document.querySelector(sel);
+  const h = (el) => (el ? Math.round(el.getBoundingClientRect().height) : -1);
+  const b = (el) => (el ? Math.round(el.getBoundingClientRect().bottom) : -1);
+  const shell = q('.era-modern-shell');
+  const main = q('.modern-stage');
+  const inner = q('.stage-inner');
+  const band = q('.passage-stage-band');
+  const dock = q('.modern-cmd-dock');
+  diagText.value =
+    `屏:${window.innerHeight} 实:${Math.round(window.visualViewport?.height || 0)} | ` +
+    `壳:${h(shell)} 主:${h(main)} 内:${h(inner)} 带:${h(band)} 底栏:${h(dock)} | ` +
+    `底:${b(dock)}`;
+}
+
 function syncShellHeight() {
   if (typeof window === 'undefined') return;
   const vv = window.visualViewport;
   const h = (vv && vv.height) || window.innerHeight || 0;
   // 取整避免小数像素导致的 1px 溢出
   shellHeightPx.value = Math.max(0, Math.floor(h));
+  // 下一帧再采集，等布局稳定
+  setTimeout(collectDiag, 60);
 }
 
 const modernShellStyle = computed(() => ({
@@ -1485,6 +1506,7 @@ onMounted(() => {
           <!-- 第二行：时间日期（左）· 其它快捷按钮（右） -->
           <div class="scene-head-row is-secondary">
             <span v-if="sceneSub" class="scene-sub">{{ sceneSub }}</span>
+            <span v-if="diagText" class="diag-line">{{ diagText }}</span>
             <div class="head-nav is-secondary-nav">
               <span
                 class="font-size-group"
@@ -2338,6 +2360,20 @@ onMounted(() => {
     text-overflow: ellipsis;
     flex: 0 1 auto;
   }
+}
+
+// ⚠️ 临时诊断样式（定位完删除）
+.diag-line {
+  font-size: 11px;
+  color: #4ade80;
+  background: rgba(0, 0, 0, 0.7);
+  padding: 1px 6px;
+  border-radius: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  flex: 0 1 auto;
 }
 
 .scene-sub {
