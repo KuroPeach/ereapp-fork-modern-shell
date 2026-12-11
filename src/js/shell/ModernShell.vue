@@ -1736,7 +1736,7 @@ onMounted(() => {
         />
 
         <div
-          v-if="!isCustomStageActive"
+          v-if="!isCustomStageActive && shouldShowPassage"
           class="passage-stage-band"
           :class="{
             'has-edge-paging': passagePaging.active,
@@ -1916,12 +1916,15 @@ onMounted(() => {
 
             <el-scrollbar
               ref="modernScrollbar"
-              height="100%"
               class="modern-passage-scroll"
               @mousedown.left="onPassageMouseDown($event)"
               @click.left="onPassageClick($event)"
               @wheel="onPassageWheel($event)"
               @contextmenu.prevent
+              @touchstart.passive="onPassageTouchStart($event)"
+              @touchmove.passive="onPassageTouchMove($event)"
+              @touchend="onPassageTouchEnd($event)"
+              @touchcancel="onPassageTouchCancel()"
             >
               <div class="modern-passage-card" :style="passageStyle">
                 <div class="era-main-content">
@@ -2086,7 +2089,7 @@ onMounted(() => {
           @trigger-action="emit('value-return', Number($event))"
         />
 
-        <footer class="modern-cmd-dock" @click.stop>
+        <footer v-if="shouldShowCmdDock" class="modern-cmd-dock" @click.stop>
           <div class="cmd-box">
             <span class="cmd-sig">&gt;</span>
             <el-input
@@ -2094,11 +2097,11 @@ onMounted(() => {
               :model-value="inputParam.val"
               :disabled="!inputParam.key && !heldAnyWait"
               :placeholder="commandPlaceholder"
-              autofocus
               class="modern-cli-input"
               @update:model-value="emit('update:input-val', $event)"
               @input="inputParam.any && emit('input-any')"
               @keyup.enter="emit('input-submit')"
+              @focus="onCmdInputFocus"
             />
             <button
               type="button"
