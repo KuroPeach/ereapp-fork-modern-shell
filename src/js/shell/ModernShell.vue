@@ -2786,7 +2786,15 @@ onMounted(() => {
   }
 }
 
-@media (max-width: 1060px) {
+// 2026-12-11 修复「左边一大片空白」：
+// 原来是 1060px。实测折叠屏横屏（2131 物理像素 / dpr 2 ≈ 1066px CSS）
+// **刚好跨过 1060**，于是落到上面 1420 那条规则、保留 268px 左列；
+// 但抽屉此时已是 position:fixed 脱离文档流 —— 那列就空着，
+// 视觉上就是左边 1/3 全黑。
+// 断点必须大于「抽屉已经 fixed 但 grid 还留着列」的那段宽度，
+// 取值参考：折叠屏横屏 CSS 宽约 1066px，留 200px 余量 → 1280。
+// ⚠️ StorySidebar.vue 里的同名断点必须一起改，否则两者错位。
+@media (max-width: 1280px) {
   .era-modern-shell,
   .era-modern-shell.has-right-panel {
     grid-template-columns: minmax(0, 1fr);

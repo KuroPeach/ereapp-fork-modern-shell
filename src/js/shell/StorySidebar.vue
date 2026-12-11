@@ -747,7 +747,7 @@ function renderBars(bars) {
   color: #cfa86b;
 }
 
-@media (max-width: 1060px) {
+@media (max-width: 1280px) {
   .story-sidebar {
     position: fixed;
     top: 0;
