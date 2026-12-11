@@ -11,7 +11,6 @@ import {
 import { Line } from 'vue-chartjs';
 
 import PrintBlock from '@/js/components/print-block.vue';
-import TipLayer from '@/js/shell/TipLayer.vue';
 import AblupStage from '@/js/shell/AblupStage.vue';
 import AtelierStage from '@/js/shell/AtelierStage.vue';
 import LaboStage from '@/js/shell/LaboStage.vue';
@@ -440,27 +439,6 @@ const visibleLines = computed(() => {
   return props.lines;
 });
 
-// 正文里是否有可点选按钮（穿脱衣服弹出的 [1]/[4]/[100]）
-function hasActionableButtons(lines) {
-  if (!Array.isArray(lines)) return false;
-  for (const line of lines) {
-    if (!line || line.show === false || line.__uiOnly) continue;
-    if (
-      line.type === lineType.button &&
-      !line.disabled &&
-      line.accelerator !== undefined
-    ) {
-      return true;
-    }
-    if (Array.isArray(line.columns) && hasActionableButtons(line.columns)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-
-
 watch(
   [
     () => props.shellState?.clearCount,
@@ -596,13 +574,114 @@ const displayPassageLines = computed(() => {
   return list.map(sanitizeModernLine);
 });
 
-// ══════ 本地移植：折叠屏布局核心逻辑（2026-12-11 并入 maou.9）══════
+function triggerPassagePage(acc, disabled = false) {
+  if (!props.inputParam?.key || disabled || acc === null || acc === undefined) {
+    return;
+  }
+  emit('value-return', Number(acc));
+}
+
+const hasDungeonPanel = computed(() =>
+  Boolean(props.shellState?.panels?.['dungeon-dossier']),
+);
+
+const sceneTitle = computed(() =>
+  clearTransitionHold.value
+    ? heldSceneTitle.value
+    : props.shellState?.scene?.title || props.gameBase?.title || '魔王 Redux',
+);
+
+const sceneSub = computed(() => {
+  if (clearTransitionHold.value) {
+    return heldSceneSub.value;
+  }
+  if (props.shellState?.scene?.subtitle) {
+    return props.shellState.scene.subtitle;
+  }
+  const n = (props.shellState?.backlog?.length || 0) + 1;
+  return `第 ${n} 幕`;
+});
+
+const normalizedBackStyle = computed(() => {
+  const hasImg = Boolean(props.backStyle?.backgroundImage);
+  const rawOpacity = Number(props.backStyle?.opacity);
+  return {
+    ...props.backStyle,
+    backgroundPositionX: hasImg
+      ? 'center'
+      : props.backStyle?.backgroundPositionX,
+    backgroundPositionY: hasImg
+      ? 'center'
+      : props.backStyle?.backgroundPositionY,
+    backgroundSize: hasImg ? 'cover' : props.backStyle?.backgroundSize,
+    opacity: hasImg
+      ? Math.min(
+          0.92,
+          Math.max(Number.isFinite(rawOpacity) ? rawOpacity : 0, 0.78),
+        )
+      : props.backStyle?.opacity,
+    height: '100vh',
+    width: '100vw',
+    marginLeft: '0px',
+    marginTop: '0px',
+    position: 'fixed',
+    inset: 0,
+    zIndex: 1,
+  };
+});
+
+const passageFontSize = computed(() => {
+  const n = Number(props.shellState?.prefs?.passageFontSize);
+  return Number.isFinite(n) && n >= 14 && n <= 24 ? n : 17;
+});
+
+// ══════ 本地移植：折叠屏布局核心逻辑（场景头/输入栏/正文收起/触摸/快进）══════
+
+function hasActionableButtons(lines) {
+  if (!Array.isArray(lines)) return false;
+  for (const line of lines) {
+    if (!line || line.show === false || line.__uiOnly) continue;
+    if (
+      line.type === lineType.button &&
+      !line.disabled &&
+      line.accelerator !== undefined
+    ) {
+      return true;
+    }
+    if (Array.isArray(line.columns) && hasActionableButtons(line.columns)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+
+
+watch(
+  [
+    () => props.shellState?.clearCount,
+    isCustomStageActive,
+    () => Boolean(props.inputParam?.key),
+    () => hasMeaningfulLinesFrom(visibleLines.value, 0),
+  ],
+  ([, customActive, hasInputKey, hasLines]) => {
+    if (customActive || hasInputKey || hasLines) {
+      stopClearTransitionHold();
+      return;
+    }
+    if (pendingHoldFromClear) {
+      startClearTransitionHold();
+    }
+  },
+  { flush: 'pre' },
+);
 
 const cmdDockOpen = ref(false);
 
 // 玩家手动关闭的时刻记一个"轮次"：只抑制**当次**的自动弹出，
 // 引擎下一次真的进入等输入状态时仍会露出（否则会永久压住、导致卡死）。
 // 用 inputParam.key 变化作为"新一轮输入"的标志。
+
 const cmdDockSuppressKey = ref(null);
 
 const shouldShowCmdDock = computed(() => {
@@ -644,13 +723,16 @@ function toggleCmdDock() {
 // 原始设计就是这么分的——折叠态纵向只有 345px，正文和指令必然争空间，
 // 而调教的主动作是点指令，正文是「发生了什么的说明」，需要时才看。
 // 展开态/宽屏不受影响，正文照常显示。
+
 const passageCollapsed = ref(false);
 
 // 玩家手动点「正文」要求显示：优先级高于"没内容自动收起"，
 // 让他能主动调出来确认自己没漏读。内容消失时自动复位。
+
 const passageManualOpen = ref(false);
 
 // 折叠态判定用高度：内屏接近方形，宽度区分不了横竖（见项目既有约定）
+
 const isShortViewport = ref(false);
 
 function updateViewportFlags() {
@@ -673,6 +755,7 @@ function updateViewportFlags() {
  * 它已经移到指令区上方常驻显示（见模板 .train-idle-cue 的位置），
  * 正文收起时玩家照样能看到它。
  */
+
 const hasPassageContent = computed(() => {
   // ① 有实际渲染行（叙述、选项都算）
   if (displayPassageLines.value.length > 0) return true;
@@ -714,6 +797,7 @@ function togglePassage() {
 //
 // 保险：**只要有新行出现，就解除收起状态**（玩家手动收起的情况除外——
 // 那是他的主动选择，不该被顶开）。用一个"本轮已手动收起"的标记区分。
+
 const userCollapsedManually = ref(false);
 
 watch(passageCollapsed, (v) => {
@@ -761,10 +845,12 @@ watch(
   },
 );
 
-
 let ffDelayTimer;
+
 let ffTickTimer;
+
 const ffContinuous = ref(false);
+
 let suppressNextClick = false;
 
 function stopFastForward() {
@@ -818,12 +904,19 @@ function toggleContinuousFastForward() {
 }
 
 // 正文区触摸手势
+
 const TOUCH_LONGPRESS_MS = 400;
+
 const TOUCH_MOVE_TOLERANCE_PX = 12;
+
 const DOUBLE_TAP_MS = 300;
+
 let touchStartAt = 0;
+
 let touchStartXY = null;
+
 let touchLongPressTimer;
+
 let lastTapAt = 0;
 
 function clearTouchLongPress() {
@@ -917,6 +1010,7 @@ onBeforeUnmount(() => {
  * 安卓上输入框被误聚焦会立刻弹软键盘，干扰点击推进剧情。
  * 非交互状态（没有等待输入）时主动 blur，把焦点还回去。
  */
+
 function onCmdInputFocus(event) {
   const waiting = Boolean(props.inputParam?.key);
   if (waiting) return;
@@ -928,6 +1022,321 @@ function onCmdInputFocus(event) {
 
 
 /** 触屏提示层：安卓没有鼠标悬停，统一用长按看 title 说明 */
+
+
+const uiScale = computed(() =>
+  Number((passageFontSize.value / 17).toFixed(4)),
+);
+
+const modernShellStyle = computed(() => ({
+  '--era-ui-scale': String(uiScale.value),
+  '--era-passage-font-size': `${passageFontSize.value}px`,
+}));
+
+const passageStyle = computed(() => {
+  const lh = Number(props.shellState?.prefs?.lineHeight);
+  return {
+    fontSize: `${passageFontSize.value}px`,
+    '--el-font-size-base': `${passageFontSize.value}px`,
+    lineHeight:
+      Number.isFinite(lh) && lh >= 1.3 && lh <= 2.4 ? String(lh) : '1.75',
+  };
+});
+
+function adjustPassageFont(delta) {
+  const next = Math.max(14, Math.min(24, passageFontSize.value + delta));
+  updateShellPrefs({ passageFontSize: next });
+}
+
+const MOTION_LABELS = Object.freeze({
+  full: '完整',
+  reduced: '精简',
+  off: '关闭',
+});
+
+const motionLevel = computed(() => {
+  const lv = props.shellState?.prefs?.motionLevel;
+  return lv === 'reduced' || lv === 'off' ? lv : 'full';
+});
+
+const motionLevelLabel = computed(
+  () => MOTION_LABELS[motionLevel.value] || '完整',
+);
+
+function onCycleMotionLevel() {
+  cycleMotionLevel();
+}
+
+const sceneRibbonKey = ref(0);
+const showSceneRibbon = ref(false);
+let sceneRibbonTimer = null;
+
+watch(
+  () => [props.shellState?.scene?.mode, props.shellState?.scene?.title],
+  ([mode, title], [prevMode, prevTitle]) => {
+    if (motionLevel.value === 'off') return;
+    if (
+      (mode === 'battle' || mode === 'story') &&
+      (mode !== prevMode || title !== prevTitle)
+    ) {
+      if (sceneRibbonTimer) clearTimeout(sceneRibbonTimer);
+      sceneRibbonKey.value += 1;
+      showSceneRibbon.value = true;
+      sceneRibbonTimer = setTimeout(() => {
+        sceneRibbonTimer = null;
+        showSceneRibbon.value = false;
+      }, 540);
+    }
+  },
+);
+
+const commandPlaceholder = computed(() => {
+  if (effectiveAny.value) {
+    return '点击正文 / 滚轮向下 / 按任意键 / 长按右键继续……';
+  }
+  if (props.inputParam?.key) {
+    return '输入指令编号回车执行';
+  }
+  return '等待响应……';
+});
+
+function openInspectModal(id) {
+  openModal(id);
+}
+
+function onModalJump(acc) {
+  closeOverlaysAndRefocus();
+  emit('value-return', Number(acc));
+}
+
+const WHEEL_ADVANCE_COOLDOWN_MS = 140;
+const DRAG_SELECT_THRESHOLD_PX = 5;
+let lastWheelAdvanceAt = 0;
+let passagePointerDown = null;
+
+function hasActiveOverlay() {
+  const hasDomModal =
+    typeof document !== 'undefined' &&
+    Boolean(
+      document.activeElement?.closest?.(
+        '.el-dialog,.el-message-box,.el-overlay',
+      ) || document.querySelector('.el-message-box'),
+    );
+  return Boolean(
+    props.dialogOpen ||
+      hasDomModal ||
+      props.shellState?.backlogOpen ||
+      props.shellState?.leftDrawerOpen ||
+      props.shellState?.rightDrawerOpen ||
+      props.shellState?.activeModal,
+  );
+}
+
+function isPassageAtBottom() {
+  const wrap = modernScrollbar.value?.wrapRef;
+  if (!wrap) {
+    return true;
+  }
+  return wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 2;
+}
+
+function onPassageWheel(event) {
+  if (hasActiveOverlay()) {
+    return;
+  }
+  if (
+    !props.inputParam?.key ||
+    !props.inputParam?.any ||
+    props.inputParam?.carouselPaused
+  ) {
+    return;
+  }
+  if (!event || !(event.deltaY > 0)) {
+    return;
+  }
+  if (!isPassageAtBottom()) {
+    return;
+  }
+  event.preventDefault();
+  const now = Date.now();
+  if (now - lastWheelAdvanceAt < WHEEL_ADVANCE_COOLDOWN_MS) {
+    return;
+  }
+  lastWheelAdvanceAt = now;
+  if (props.inputParam?.pauseCapable) {
+    emit('value-return', '__STEP_NEXT__');
+    return;
+  }
+  emit('input-submit');
+}
+
+function onPassageMouseDown(event) {
+  if (!event || event.button !== 0 || hasActiveOverlay()) {
+    passagePointerDown = null;
+    return;
+  }
+  if (props.inputParam?.any || !props.inputParam?.key) {
+    // Prevent Chromium native double/triple-click selection when rapidly clicking to advance
+    if (event.detail >= 2) {
+      event.preventDefault();
+    }
+  }
+  passagePointerDown = {
+    x: event.clientX ?? 0,
+    y: event.clientY ?? 0,
+  };
+}
+
+function onPassageClick(event) {
+  if (hasActiveOverlay()) {
+    passagePointerDown = null;
+    return;
+  }
+  const down = passagePointerDown;
+  passagePointerDown = null;
+
+  if (down && event) {
+    const dx = (event.clientX ?? down.x) - down.x;
+    const dy = (event.clientY ?? down.y) - down.y;
+    if (Math.hypot(dx, dy) >= DRAG_SELECT_THRESHOLD_PX) {
+      return;
+    }
+    if (
+      typeof window !== 'undefined' &&
+      window.getSelection &&
+      String(window.getSelection()).length > 0
+    ) {
+      window.getSelection()?.removeAllRanges?.();
+    }
+    if (props.inputParam?.key && props.inputParam?.any && props.inputParam?.pauseCapable) {
+      emit('value-return', '__STEP_NEXT__');
+      return;
+    }
+    emit('input-submit');
+    return;
+  }
+
+  if (typeof window !== 'undefined' && window.getSelection) {
+    const sel = window.getSelection();
+    if (sel && String(sel).length > 0) {
+      return;
+    }
+  }
+  if (props.inputParam?.key && props.inputParam?.any && props.inputParam?.pauseCapable) {
+    emit('value-return', '__STEP_NEXT__');
+    return;
+  }
+  emit('input-submit');
+}
+
+function closeOverlaysAndRefocus() {
+  closeDrawers();
+  nextTick(() => {
+    modernInput.value?.focus();
+  });
+}
+
+function onWindowKeyDown(event) {
+  const hasShellOverlay =
+    props.shellState?.backlogOpen ||
+    props.shellState?.leftDrawerOpen ||
+    props.shellState?.rightDrawerOpen ||
+    props.shellState?.activeModal;
+  const overlayOpen = hasActiveOverlay();
+  if (event.key === 'Escape' && hasShellOverlay) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    closeOverlaysAndRefocus();
+    return;
+  }
+  if (overlayOpen) {
+    return;
+  }
+  if (
+    props.inputParam?.key &&
+    props.inputParam?.any &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey
+  ) {
+    if (
+      event.target &&
+      typeof event.target.closest === 'function' &&
+      event.target.closest('.el-dialog,.el-message-box,.el-overlay')
+    ) {
+      return;
+    }
+    const k = event.key;
+    if (props.inputParam?.pauseCapable) {
+      if (k === ' ' || k === 'Spacebar') {
+        event.preventDefault();
+        if (!event.repeat) {
+          emit('value-return', '__PAUSE_TOGGLE__');
+        }
+        return;
+      }
+      if (k === 'Enter') {
+        event.preventDefault();
+        emit('value-return', '__STEP_NEXT__');
+        return;
+      }
+      // 自动播报态下屏蔽其他任意键，避免误触直接触发整段狂暴跳过
+      return;
+    }
+    if (
+      k === ' ' ||
+      k === 'Spacebar' ||
+      k === 'Enter' ||
+      (typeof k === 'string' && k.length === 1)
+    ) {
+      event.preventDefault();
+      emit('input-submit');
+      return;
+    }
+  }
+  if (
+    passagePaging.value.active &&
+    props.inputParam?.key &&
+    !props.inputParam?.any &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey
+  ) {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      return;
+    }
+    if (
+      event.key === 'ArrowLeft' &&
+      passagePaging.value.canPrev &&
+      passagePaging.value.prevAcc !== null
+    ) {
+      event.preventDefault();
+      triggerPassagePage(passagePaging.value.prevAcc, false);
+    } else if (
+      event.key === 'ArrowRight' &&
+      passagePaging.value.canNext &&
+      passagePaging.value.nextAcc !== null
+    ) {
+      event.preventDefault();
+      triggerPassagePage(passagePaging.value.nextAcc, false);
+    }
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onWindowKeyDown);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onWindowKeyDown);
+  stopClearTransitionHold();
+  if (sceneRibbonTimer) {
+    clearTimeout(sceneRibbonTimer);
+    sceneRibbonTimer = null;
+  }
+});
+// ══════ 触屏提示层 ══════
 const tipLayerRef = ref(null);
 
 onMounted(() => {
@@ -1744,7 +2153,6 @@ onMounted(() => {
       @close="closeOverlaysAndRefocus()"
       @jump-action="onModalJump($event)"
     />
-    <TipLayer ref="tipLayerRef" />
   </el-container>
 </template>
 
