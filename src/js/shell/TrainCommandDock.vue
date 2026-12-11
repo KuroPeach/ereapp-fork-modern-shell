@@ -282,6 +282,9 @@ function trigger(acc) {
   // 空间紧张时靠 flex-shrink 收缩 + 内部滚动。
   flex: 0 1 auto;
   min-height: calc(88px * var(--era-ui-scale, 1));
+  // 2026-12-11：**不要给这里加 max-height**。
+  // 本作正文是按需显示的（无内容时整块收起），正文不显示时指令区
+  // 本来就该吃满全部空间；限制指令区反而会留出无效空白。
   overflow-y: auto;
   overscroll-behavior: contain;
   margin-top: 8px;

@@ -2517,7 +2517,10 @@ onMounted(() => {
   // auto 会让元素按内容高度撑大，列表页（能力提升选对象等）内容高时
   // 它自己就超过父容器，底部那条横线被裁在屏幕外、圆角也画不完。
   flex: 1 1 0%;
-  min-height: calc(60px * var(--era-ui-scale, 1));
+  // 2026-12-11 玩家反馈：展开状态正文太矮（60px），调教时用道具的
+  // 置顶提示都显示不全。下限提到 120px —— 这只是「兜底」，
+  // 真正的高度仍由 flex 分配（剩余空间全给它）。
+  min-height: calc(120px * var(--era-ui-scale, 1));
   max-height: none;
   overflow: hidden;
   display: flex;

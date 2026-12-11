@@ -370,7 +370,9 @@ function trigger(acc, disabled = false) {
 
 .shelf-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  // 2026-12-11 玩家反馈：折叠屏上只显示 2 个太少，改 4 列。
+  // 卡片是纵向布局（编号+名称 / 价格），横向需求不大，4 列放得下。
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -465,15 +467,17 @@ function trigger(acc, disabled = false) {
   margin-right: 4px;
 }
 
-@media (max-width: 1120px) {
+// 之前这里在 1120px 以下直接降到 2 列，是「只剩两个」的原因。
+// 折叠屏 CSS 宽约 775px，4 列每格约 185px，放得下，所以断点降到 560px。
+@media (max-width: 900px) {
   .shelf-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 560px) {
   .shelf-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
