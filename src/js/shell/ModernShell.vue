@@ -2158,18 +2158,27 @@ onMounted(() => {
 
 <style scoped lang="scss">
 .era-modern-shell.el-container {
-  display: grid;
-  grid-template-columns: 296px minmax(0, 1fr);
+  // 2026-12-11 由 grid 改为 flex。
+  //
+  // 原来用 display:grid + grid-template-columns。问题在于容器里有 9 个子元素
+  // （3 个 fixed 背景层、StorySidebar、el-main、右栏 aside、BacklogDrawer…），
+  // 而列只有 2~3 个。窄屏下 StorySidebar 变 position:fixed 脱离文档流，
+  // 网格的**自动放置**就把 el-main 排进了原本给侧栏的那一列（296px）
+  // → 内容挤在左边 1/3，右边整片空着。
+  //
+  // flex 没有"自动放置到第几列"的概念，脱离文档流的子元素直接不参与布局，
+  // 剩下的 flex:1 自己吃满。结构上根除这一类问题。
+  display: flex;
+  flex-direction: row;
   height: 100vh;
-  width: 100vw;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
   overflow: hidden;
   position: relative;
   isolation: isolate;
   color: #ebe4de;
-
-  &.has-right-panel {
-    grid-template-columns: 280px minmax(0, 1fr) 360px;
-  }
 }
 
 .era-modern-backdrop-base {
@@ -2209,6 +2218,8 @@ onMounted(() => {
 .modern-stage.el-main {
   position: relative;
   z-index: 5;
+  // flex 布局下直接吃满剩余宽度（左栏 fixed 时不参与计算）
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -3105,6 +3116,9 @@ onMounted(() => {
 .modern-right-panel {
   position: relative;
   z-index: 5;
+  // flex 布局下需要显式宽度（原来由 grid 列宽 360px 提供）
+  flex: 0 0 360px;
+  width: 360px;
   background: linear-gradient(
     180deg,
     rgba(16, 13, 21, 0.95) 0%,
@@ -3167,11 +3181,6 @@ onMounted(() => {
 }
 
 @media (max-width: 1420px) {
-  .era-modern-shell.el-container,
-  .era-modern-shell.has-right-panel {
-    grid-template-columns: 268px minmax(0, 1fr);
-  }
-
   .modern-right-panel {
     position: fixed;
     top: 0;
@@ -3203,11 +3212,6 @@ onMounted(() => {
 // 取值参考：折叠屏横屏 CSS 宽约 1066px，留 200px 余量 → 1280。
 // ⚠️ StorySidebar.vue 里的同名断点必须一起改，否则两者错位。
 @media (max-width: 1280px) {
-  .era-modern-shell,
-  .era-modern-shell.has-right-panel {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .left-toggle-btn {
     display: inline-block;
   }

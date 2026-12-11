@@ -367,6 +367,9 @@ function renderBars(bars) {
 .story-sidebar {
   position: relative;
   z-index: 5;
+  // flex 布局下需要显式宽度（原来由 ModernShell 的 grid 列宽提供）
+  flex: 0 0 296px;
+  width: 296px;
   background: linear-gradient(
     180deg,
     rgba(16, 13, 21, 0.95) 0%,
