@@ -1,3 +1,24 @@
+# ere.app 双栏改版 2.3.15 (maou.12)
+
+_2026/12/16_
+
+对应客户端版引擎 [EraElectron v5.0.0-maou.12](https://github.com/Lizabove/era-electron-maou-fork/releases/tag/v5.0.0-maou.12)
+（官方 ere.app 2.2.0 的安卓外壳 + modern 双栏壳）。
+
+## Added
+
+* 角色档案第 6 页「专属剧情」：新增 `PersonalRoutePanel.vue`，显示爱慕/淫乱/extra 三线阶段进度、
+  条件清单、当前人物数值与一次性提醒（`[29]` 确认已读）；`[115]` 可直达该页
+* 结局图鉴新增「远征首领结局」筛选
+
+## Changed
+
+* 档案页页码显示改为 `第 X/{{pageLabels.length}} 页`（角色有专属剧情时 6 页）
+
+## 同步上游
+
+* `era-electron-maou-fork` v5.0.0-maou.12（UI）；maou.10/11 只动 PC 端热更与引擎检查，安卓不需要
+
 # ere.app v2.2.0 (seven)
 _2026/12/01_
 
