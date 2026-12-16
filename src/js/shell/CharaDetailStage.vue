@@ -11,6 +11,7 @@ import {
 import PrintBlock from '@/js/components/print-block.vue';
 import GaugeBar from '@/js/shell/GaugeBar.vue';
 import PersonalChroniclePanel from '@/js/shell/PersonalChroniclePanel.vue';
+import PersonalRoutePanel from '@/js/shell/PersonalRoutePanel.vue';
 import SovereignTalentStage from '@/js/shell/SovereignTalentStage.vue';
 import TimeCostIcon from '@/js/shell/TimeCostIcon.vue';
 import { lineType } from '@/js/utils/embedded';
@@ -33,7 +34,7 @@ const props = defineProps({
 const emit = defineEmits(['value-return']);
 
 const bodyScrollRef = useTemplateRef('bodyScrollRef');
-const NAV_ACCS = new Set([100, 101, 102, 110, 111, 112, 113, 114, 500, 600]);
+const NAV_ACCS = new Set([100, 101, 102, 110, 111, 112, 113, 114, 115, 500, 600]);
 const HALF_DAY_ACCS = new Set([4, 21, 22, 23]);
 
 const pageLabels = computed(
@@ -57,6 +58,11 @@ const hasModernSovereign = computed(
 const hasModernChronicle = computed(
   () =>
     props.detail?.subPage === 4 && Boolean(props.detail?.chronicle),
+);
+
+const hasModernPersonalRoute = computed(
+  () =>
+    props.detail?.subPage === 5 && Boolean(props.detail?.personalRoute),
 );
 
 function extractRawText(line) {
@@ -151,6 +157,7 @@ const dockActions = computed(() => {
         if (NAV_ACCS.has(acc) || seen.has(acc)) continue;
         if (hasModernChronicle.value && acc === 19) continue;
         if (hasModernSovereign.value && acc === 24) continue;
+        if (hasModernPersonalRoute.value && acc === 29) continue;
         if (activeSet && !activeSet.has(acc)) continue;
         seen.add(acc);
         const rawLabel = extractRawText(item).trim();
@@ -293,7 +300,9 @@ onBeforeUnmount(() => {
 
       <div class="cd-nav-strip">
         <div class="cd-page-indicator" role="tablist" aria-label="档案页签">
-          <span class="cd-page-count"> 第 {{ detail.subPage + 1 }}/5 页 </span>
+          <span class="cd-page-count">
+            第 {{ detail.subPage + 1 }}/{{ pageLabels.length }} 页
+          </span>
           <button
             v-for="(label, idx) in pageLabels"
             :key="`pg-dot-${idx}`"
@@ -370,6 +379,12 @@ onBeforeUnmount(() => {
           <PersonalChroniclePanel
             v-else-if="hasModernChronicle"
             :chronicle="detail.chronicle"
+            :input-enabled="inputEnabled"
+            @trigger-action="trigger($event)"
+          />
+          <PersonalRoutePanel
+            v-else-if="hasModernPersonalRoute"
+            :route-data="detail.personalRoute"
             :input-enabled="inputEnabled"
             @trigger-action="trigger($event)"
           />

@@ -498,6 +498,7 @@ function trigger(acc, disabled = false) {
               { key: 'all', label: '全部结局' },
               { key: 'main', label: '主线与四界归顺' },
               { key: 'chara', label: '角色个人结局' },
+              { key: 'boss', label: '远征首领结局' },
             ]"
             :key="grp.key"
             type="button"
