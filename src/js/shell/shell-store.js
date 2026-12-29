@@ -297,7 +297,10 @@ export function dispatchUiIntent(intent, meta = {}) {
       break;
     case 'panel':
       if (payload?.id) {
-        shellState.panels[payload.id] = payload;
+        shellState.panels[payload.id] = {
+          ...payload,
+          __valCount: Number.isFinite(meta.valCount) ? meta.valCount : null,
+        };
       }
       break;
     case 'toast':
@@ -402,6 +405,7 @@ export function notifyShellClear(options = {}) {
   }
   shellState.scene = null;
   shellState.choices = null;
+  delete shellState.panels['subpage-header'];
   shellState.trainSoftClear = false;
   if (!keepTrainRoundCache) {
     shellState.lastTrainRoundLines = [];
@@ -414,6 +418,7 @@ export function finalizePendingTrainSoftClear() {
   }
   shellState.scene = null;
   shellState.choices = null;
+  delete shellState.panels['subpage-header'];
   shellState.trainSoftClear = false;
   // Keep lastTrainRoundLines alive across mid-turn source_check clears;
   // cleared only when entering a non-train scene or resetting shell state.

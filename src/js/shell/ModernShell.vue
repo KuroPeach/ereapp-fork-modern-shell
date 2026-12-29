@@ -137,11 +137,26 @@ const battleHudData = computed(() =>
     : null,
 );
 
-const subpageHeaderData = computed(() =>
+const subpageHeaderPanel = computed(() =>
   props.shellState?.scene?.mode === 'subpage'
-    ? props.shellState?.panels?.['subpage-header']?.data || null
+    ? props.shellState?.panels?.['subpage-header'] || null
     : null,
 );
+
+const subpageHeaderData = computed(() => subpageHeaderPanel.value?.data || null);
+
+const isSubpageHeaderCurrent = computed(() => {
+  const panel = subpageHeaderPanel.value;
+  if (!panel) return false;
+  if (
+    panel.__valCount === null ||
+    panel.__valCount === undefined ||
+    !Number.isFinite(panel.__valCount)
+  ) {
+    return true;
+  }
+  return panel.__valCount === props.buttonValCount;
+});
 
 const trainStatusData = computed(() =>
   props.shellState?.scene?.mode === 'train'
@@ -497,7 +512,11 @@ const passagePaging = computed(() => {
 });
 
 const activeHeaderQuickActions = computed(() => {
-  if (isCustomStageActive.value || !subpageHeaderData.value) {
+  if (
+    isCustomStageActive.value ||
+    !subpageHeaderData.value ||
+    !isSubpageHeaderCurrent.value
+  ) {
     return [];
   }
   const list = subpageHeaderData.value.quickActions || [];
@@ -1761,7 +1780,9 @@ onMounted(() => {
         <SubpageHeaderBar
           v-if="!isCustomStageActive && subpageHeaderData"
           :header="subpageHeaderData"
-          :active-accelerators="activeAccelerators"
+          :active-accelerators="
+            isSubpageHeaderCurrent ? activeAccelerators : []
+          "
           :input-enabled="Boolean(inputParam.key)"
           @trigger-action="emit('value-return', Number($event))"
         />

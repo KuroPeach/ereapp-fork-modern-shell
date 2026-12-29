@@ -475,6 +475,7 @@ function showLines() {
     dispatchUiIntent(item.intent, {
       channel: item.channel,
       totalLines: baseLen + item.bufferIndex,
+      valCount: buttonValCount.value,
     });
   }
   if (shellState.trainSoftClear) {

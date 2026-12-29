@@ -167,7 +167,50 @@ export function stripInlinePagingLines(lines, minValCount = 0, paging = null) {
   return result;
 }
 
-function isPromotedActionButton(item, minValCount, promotedAccSet) {
+function normalizeActionText(rawText) {
+  return String(rawText || '')
+    .trim()
+    .replace(/^\[[^\]]+\]\s*/, '')
+    .replace(/[（(][^）)]*[）)]/g, '')
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/^[\s\-—·•◆❖▶◀]+/, '')
+    .replace(/[\s\-—·•◆❖▶◀:：]+$/, '')
+    .trim();
+}
+
+function hasSharedBigram(a, b) {
+  if (!a || !b) return false;
+  if (a.includes(b) || b.includes(a)) return true;
+  if (a.length < 2 || b.length < 2) return false;
+  const grams = new Set();
+  for (let i = 0; i <= a.length - 2; i += 1) {
+    const g = a.slice(i, i + 2);
+    if (!/\s/.test(g)) grams.add(g);
+  }
+  for (let i = 0; i <= b.length - 2; i += 1) {
+    const g = b.slice(i, i + 2);
+    if (grams.has(g)) return true;
+  }
+  return false;
+}
+
+export function doesPromotedActionMatchButton(action, rawButtonText) {
+  if (!action) return false;
+  const actLabel = normalizeActionText(action.label);
+  if (!actLabel) return true;
+  const btnText = normalizeActionText(rawButtonText);
+  if (!btnText) return false;
+  if (
+    action.isExit ||
+    actLabel.includes('返回') ||
+    actLabel.includes('离开')
+  ) {
+    return btnText.includes('返回') || btnText.includes('离开');
+  }
+  return hasSharedBigram(actLabel, btnText);
+}
+
+function isPromotedActionButton(item, minValCount, promotedByAcc) {
   if (
     !item ||
     item.show === false ||
@@ -182,15 +225,20 @@ function isPromotedActionButton(item, minValCount, promotedAccSet) {
   if (valCount < Number(minValCount || 0)) {
     return false;
   }
-  return promotedAccSet.has(String(item.accelerator));
+  const actions = promotedByAcc.get(String(item.accelerator));
+  if (!actions || actions.length === 0) {
+    return false;
+  }
+  const rawText = getRawButtonText(item);
+  return actions.some((act) => doesPromotedActionMatchButton(act, rawText));
 }
 
-function filterPromotedColumns(columns, minValCount, promotedAccSet) {
+function filterPromotedColumns(columns, minValCount, promotedByAcc) {
   let changed = false;
   const kept = [];
   for (const col of columns) {
     if (!col) continue;
-    if (isPromotedActionButton(col, minValCount, promotedAccSet)) {
+    if (isPromotedActionButton(col, minValCount, promotedByAcc)) {
       changed = true;
       continue;
     }
@@ -198,7 +246,7 @@ function filterPromotedColumns(columns, minValCount, promotedAccSet) {
       (col.type === lineType.multiCol || col.type === lineType.inColRows) &&
       Array.isArray(col.columns)
     ) {
-      const sub = filterPromotedColumns(col.columns, minValCount, promotedAccSet);
+      const sub = filterPromotedColumns(col.columns, minValCount, promotedByAcc);
       if (sub.changed) {
         changed = true;
         if (sub.kept.length > 0) {
@@ -220,19 +268,21 @@ export function stripPromotedHeaderActions(
   if (!Array.isArray(lines) || !Array.isArray(promotedActions) || promotedActions.length === 0) {
     return lines;
   }
-  const promotedAccSet = new Set(
-    promotedActions
-      .filter((act) => act && act.acc !== undefined && act.acc !== null)
-      .map((act) => String(act.acc)),
-  );
-  if (promotedAccSet.size === 0) {
+  const promotedByAcc = new Map();
+  for (const act of promotedActions) {
+    if (!act || act.acc === undefined || act.acc === null) continue;
+    const key = String(act.acc);
+    if (!promotedByAcc.has(key)) promotedByAcc.set(key, []);
+    promotedByAcc.get(key).push(act);
+  }
+  if (promotedByAcc.size === 0) {
     return lines;
   }
   let strippedAny = false;
   const result = [];
   for (const line of lines) {
     if (!line) continue;
-    if (isPromotedActionButton(line, minValCount, promotedAccSet)) {
+    if (isPromotedActionButton(line, minValCount, promotedByAcc)) {
       strippedAny = true;
       continue;
     }
@@ -243,7 +293,7 @@ export function stripPromotedHeaderActions(
       const filtered = filterPromotedColumns(
         line.columns,
         minValCount,
-        promotedAccSet,
+        promotedByAcc,
       );
       if (filtered.changed) {
         strippedAny = true;
